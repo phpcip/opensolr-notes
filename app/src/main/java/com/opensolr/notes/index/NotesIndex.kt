@@ -57,10 +57,15 @@ class NotesIndex(context: Context) {
      */
     suspend fun ensureConfig(connection: IndexConnection) {
         if (configured == connection.indexName) return
+        // checked on an earlier start of the app for this index and this config: not read again
+        val mark = connection.indexName + "|" + CONFIG_VERSION
+        if (markStale) { prefs.configuredMark = null; markStale = false }
+        if (prefs.configuredMark == mark) { configured = connection.indexName; return }
         var version = SolrClient(connection).configVersion()
         if (version < CONFIG_VERSION) version = api.notesConfig(connection.indexName)
         if (version < CONFIG_VERSION) throw ServiceException("The notes index could not be brought to the current configuration")
         configured = connection.indexName
+        prefs.configuredMark = mark
     }
 
     fun forget() {
@@ -111,7 +116,9 @@ class NotesIndex(context: Context) {
         private var verified: String? = null
 
         /** The index is read again from Opensolr at the next use: its Search Tuning may have changed. */
-        fun refresh() { verified = null; configured = null }
+        fun refresh() { verified = null; configured = null; markStale = true }
+        /** Set by [refresh]: the kept mark no longer counts until the index is checked again. */
+        @Volatile var markStale = false
 
         /** The config set every notes index runs; raise it with Api_lib::NOTES_CONFIG_VERSION and the server's config set. */
         const val CONFIG_VERSION = 1

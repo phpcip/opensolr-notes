@@ -1,5 +1,6 @@
 package com.opensolr.notes.ui.screens
 
+import androidx.lifecycle.repeatOnLifecycle
 import com.opensolr.notes.ui.tile
 import com.opensolr.notes.ui.tint
 import androidx.compose.foundation.background
@@ -186,8 +187,12 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     if (existing != null && existing.id in vm.linkedNotes) {
         val holder = remember(existing.id) { java.util.UUID.randomUUID().toString().replace("-", "") }
         var loaded by remember(existing.id) { mutableStateOf(body.text) }
+        val editorLife = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(existing.id) {
             var base = existing.updatedAt
+            // only while the editor is on screen: in the background or with the screen off no call goes out (the lock
+            // then lapses on its own, so people with the link are not kept waiting), and it is taken again on return
+            editorLife.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             while (true) {
                 runCatching { vm.noteLock(existing.id, holder, base) }.onSuccess { st ->
                     linkBusy = st.busy
@@ -200,6 +205,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                     if (st.updated > base) base = st.updated
                 }
                 kotlinx.coroutines.delay(5000)
+            }
             }
         }
         androidx.compose.runtime.DisposableEffect(existing.id) { onDispose { vm.noteUnlock(existing.id, holder) } }

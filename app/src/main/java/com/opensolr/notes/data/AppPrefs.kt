@@ -48,6 +48,11 @@ class AppPrefs(context: Context) {
     val deviceIdCurrent: Boolean get() = sp.getBoolean(K_ID_CURRENT, false)
 
     /** The index this phone writes to when it is not its own (one made by another phone of the account). */
+    /** The index and config version last checked as current ("name|version"), kept across starts of the app. */
+    var configuredMark: String?
+        get() = sp.getString("configured_mark", null)
+        set(v) = sp.edit().putString("configured_mark", v).apply()
+
     var chosenIndex: String?
         get() = sp.getString(K_CHOSEN, null)
         set(v) = sp.edit().putString(K_CHOSEN, v).apply()

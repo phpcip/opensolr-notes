@@ -31,9 +31,10 @@ class NoteSync(private val context: Context) {
         if (!prefs.signedIn) return@withLock null
         val known = IndexConnection.fromJson(prefs.connectionJson)?.takeIf { it.indexName == index.name && it.indexName == prefs.indexName }
         val connection = known ?: index.ensure()
+        linked = null
         try {
             index.ensureConfig(connection)
-            sync(connection.indexName)
+            sync(connection.indexName, links = true)
         } catch (e: IndexMissingException) {
             // the index went away or changed owner: made or chosen again, then synced once more
             NotesIndex.refresh()
@@ -56,7 +57,8 @@ class NoteSync(private val context: Context) {
     }
 
     /** notes_sync until nothing is left to send and the last page is read; null when all went through, else what failed. */
-    private suspend fun sync(name: String): String? {
+    private suspend fun sync(name: String, links: Boolean = false): String? {
+        var askLinks = links
         val cursor = prefs.syncCursor.split('|').takeIf { it.size == 2 && it[0] == name }
         var since = cursor?.get(1)?.toLongOrNull() ?: 0L
         // the first sync with this index: this phone's order goes up with its notes (the last device to order wins)
@@ -72,7 +74,7 @@ class NoteSync(private val context: Context) {
                 val have = db.count()
                 val sent = if (page == 0) changes else emptyList()
                 val a = try {
-                    api.notesSync(name, sent, db.knownIds(sent.map { it.id }), since, mark, have)
+                    api.notesSync(name, sent, db.knownIds(sent.map { it.id }), since, mark, have, links = askLinks)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: IndexMissingException) {
@@ -81,6 +83,8 @@ class NoteSync(private val context: Context) {
                     return e.message ?: e.javaClass.simpleName
                 }
                 if (page == 0) { nextSince = a.nextSince; took = a.saved.size + a.deleted.size + a.removed.size }
+                // the linked notes came with this answer: not asked for again in this sync
+                if (askLinks) { linked = a.linked; askLinks = false }
                 apply(a)
                 page++
                 if (!a.more) break
@@ -125,6 +129,8 @@ class NoteSync(private val context: Context) {
 
     companion object {
         private val lock = Mutex()
+        /** The linked notes the last full sync brought; null when its server did not send them (asked for apart then). */
+        @Volatile var linked: Set<String>? = null
         private const val BATCH = 500
 
         private val isoFormat get() = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }

@@ -187,13 +187,15 @@ class OpensolrApi(private val prefs: AppPrefs) {
         /** Every note id in the index, sent only when its count differs from the phone's; null otherwise. */
         val ids: Set<String>?,
         val connection: IndexConnection?,
+        /** The notes with a link that still opens, when asked for with the sync; null when the server did not send them. */
+        val linked: Set<String>? = null,
     )
 
     /**
      * The whole sync in one call: [changes] (at most 500) go up, the notes written since [since] come down a page at a
      * time from [mark]; [have] = the notes this phone keeps, so the server sends every id only when something was deleted elsewhere.
      */
-    suspend fun notesSync(name: String, changes: List<com.opensolr.notes.data.Note>, known: Set<String>, since: Long, mark: String, have: Int): SyncAnswer = withContext(Dispatchers.IO) {
+    suspend fun notesSync(name: String, changes: List<com.opensolr.notes.data.Note>, known: Set<String>, since: Long, mark: String, have: Int, links: Boolean = false): SyncAnswer = withContext(Dispatchers.IO) {
         val up = JSONArray()
         for (n in changes) {
             up.put(if (n.deleted) JSONObject().put("id", n.id).put("deleted", true)
@@ -202,6 +204,7 @@ class OpensolrApi(private val prefs: AppPrefs) {
         }
         val body = JSONObject().put("email", email).put("api_key", key).put("index_name", name)
             .put("changes", up).put("since", since).put("mark", mark).put("have", have)
+        if (links) body.put("links", true)
         val request = Request.Builder().url(AI + "notes_sync").post(body.toString().toRequestBody(JSON)).build()
         val (code, text) = Http.client.newCall(request).execute().use { r -> r.code to r.body?.string().orEmpty() }
         if (text.contains("ERROR_AUTHENTICATION_FAILED")) signedOut(key)
@@ -235,6 +238,7 @@ class OpensolrApi(private val prefs: AppPrefs) {
                 IndexConnection(name, c.optString("connection_url"), c.optString("auth_username"), c.optString("auth_password"), c.optJSONObject("search_tuning") ?: JSONObject())
                     .takeIf { it.baseUrl.startsWith("https://") }
             },
+            linked = json.optJSONArray("linked")?.let { a -> HashSet<String>(a.length()).apply { for (i in 0 until a.length()) add(a.optString(i)) } },
         )
     }
 

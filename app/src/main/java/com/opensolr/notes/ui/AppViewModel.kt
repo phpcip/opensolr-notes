@@ -323,7 +323,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val p = withContext(Dispatchers.IO) { sync.run() }
                 problem = p
                 reload()
-                refreshLinked()
+                // the linked notes came with the sync in the same call; asked for apart only from a server that did not send them
+                val linked = NoteSync.linked
+                if (linked != null) linkedNotes = linked else refreshLinked()
             } catch (e: SignInRequiredException) {
                 onSessionEnded()
             } catch (e: kotlinx.coroutines.CancellationException) {
