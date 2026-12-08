@@ -31,7 +31,7 @@ object Marks {
     const val BOX_ON = '\u2611'
     /** A picture of the note on screen: one character with the "pic" annotation (id|width|height), the picture drawn over its line. */
     const val PIC = "pic"
-    const val PIC_CHAR = '\uFFFC'
+    const val PIC_CHAR = '\u2588'
     private val picSrc = Regex("""\bsrc\s*=\s*["']pic:([a-f0-9]{32})["']""", RegexOption.IGNORE_CASE)
     private fun intAttr(attrs: String, name: String): Int =
         Regex("""\b$name\s*=\s*["']?(\d{1,4})""", RegexOption.IGNORE_CASE).find(attrs)?.groupValues?.get(1)?.toIntOrNull() ?: 0
@@ -168,12 +168,12 @@ object Marks {
         }
         if (picLayout != null && pics.isNotEmpty()) {
             fun parts(r: AnnotatedString.Range<String>) = r.item.split('|').let { p -> Triple(p.getOrNull(1)?.toIntOrNull() ?: 0, p.getOrNull(2)?.toIntOrNull() ?: 0, p.getOrNull(3)?.toIntOrNull() ?: 0) }
-            // each picture takes its width in the line (a tiny character spaced out to it), so smaller ones sit side by side;
-            // the pictures of one line (only spaces between them) share a paragraph as tall as the tallest
+            // each picture takes its width in the line: one block of the bundled monospace font (0.6 em wide) sized to it, so
+            // smaller ones sit side by side; the pictures of one line (only spaces between them) share a paragraph as tall as the tallest
             val unit = picLayout.density * picLayout.fontScale
             pics.forEach {
                 val (w, h, sz) = parts(it)
-                b.addStyle(SpanStyle(fontSize = 1.sp, letterSpacing = (picLayout.widthPx(w, h, sz) / unit).sp), it.start, it.end)
+                b.addStyle(SpanStyle(fontFamily = com.opensolr.notes.ui.theme.NoteMono, fontWeight = FontWeight.Normal, fontStyle = FontStyle.Normal, fontSize = (picLayout.widthPx(w, h, sz) / 0.6f / unit).sp), it.start, it.end)
             }
             var i = 0
             while (i < pics.size) {
