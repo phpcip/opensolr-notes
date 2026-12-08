@@ -581,12 +581,15 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                         }
                         val hit = if (pl == null) null else picRows.firstOrNull { rectOf(it).contains(down.position) }
                         if (hit != null) {
-                            down.consume()
+                            // a finger that moves over a picture scrolls the note, as anywhere else: only a tap is the picture's
+                            var tapped = false
                             while (true) {
                                 val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                ev.changes.forEach { it.consume() }
-                                if (ev.changes.none { it.pressed }) break
+                                val c = ev.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                                if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+                                if (!c.pressed) { c.consume(); tapped = true; break }
                             }
+                            if (!tapped) return@awaitEachGesture
                             val hitId = hit.item.substringBefore('|')
                             if (picOn == hitId) picFull = hitId else picOnNow.value = hitId
                             return@awaitEachGesture
