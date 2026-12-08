@@ -95,6 +95,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     var sharing by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     // Undo and redo over the text: a run of typing is one step, a format change or a paste its own
     val undo = remember { ArrayDeque<TextFieldValue>() }
     val redo = remember { ArrayDeque<TextFieldValue>() }
@@ -296,9 +297,11 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             val besideSmall = Regex("""<img\b[^>]*\bdata-size\s*=\s*["']?\d+["']?[^>]*>\s*$""", RegexOption.IGNORE_CASE).containsMatchIn(t.substring(0, s0))
             val before = if (s0 > 0 && t[s0 - 1] != '\n' && !besideSmall) "\n" else ""
             val after = if (e0 < t.length && t[e0] == '\n') "" else "\n"
-            val ins = before + "<img src=\"pic:" + id + "\" width=\"" + made.second + "\" height=\"" + made.third + "\">" + after
+            val tag = "<img src=\"pic:" + id + "\" width=\"" + made.second + "\" height=\"" + made.third + "\">"
+            val ins = before + tag + after
             remember(body, coalesce = false)
-            body = Marks.balance(TextFieldValue(t.substring(0, s0) + ins + t.substring(e0), TextRange(s0 + ins.length)))
+            // the cursor right after the picture, in its row: another picture put there goes next to it
+            body = Marks.balance(TextFieldValue(t.substring(0, s0) + ins + t.substring(e0), TextRange(s0 + before.length + tag.length)))
         }
     }
 
@@ -558,7 +561,31 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                             return@awaitEachGesture
                         }
                         val up = waitForUpOrCancellation(PointerEventPass.Initial)
-                        if (up != null && (up.position - down.position).getDistance() <= viewConfiguration.touchSlop) picOn = null
+                        if (up == null || (up.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+                        picOn = null
+                        // a tap in a row of pictures, past its last picture: the cursor goes right after that picture, in the
+                        // row (Android would put it on the next line, where the row's line break ends)
+                        val l = layout ?: return@awaitEachGesture
+                        if (pl == null) return@awaitEachGesture
+                        val y = up.position.y + scroll.value
+                        val x = up.position.x + (if (wrap) 0 else hScroll.value)
+                        val row = picRows.filter { y >= it.top && y < it.bottom }
+                        val last = row.maxByOrNull { it.x } ?: return@awaitEachGesture
+                        val pp = last.item.split('|')
+                        val right = last.x + pl.widthPx(pp.getOrNull(1)?.toIntOrNull() ?: 0, pp.getOrNull(2)?.toIntOrNull() ?: 0, pp.getOrNull(3)?.toIntOrNull() ?: 0)
+                        if (x <= right) return@awaitEachGesture
+                        val ann = l.layoutInput.text.getStringAnnotations(Marks.PIC, 0, l.layoutInput.text.length).firstOrNull { it.item == last.item } ?: return@awaitEachGesture
+                        val (_, map) = Marks.render(body.text)
+                        // right after the picture's tag in the note: its start is the offset that maps to its first block
+                        var tagAt = -1
+                        for (k in map.indices) if (map[k] == ann.start && body.text.startsWith("<img", k, ignoreCase = true)) { tagAt = k; break }
+                        val close = if (tagAt < 0) -1 else body.text.indexOf('>', tagAt)
+                        if (close < 0) return@awaitEachGesture
+                        val at = close + 1
+                        up.consume()
+                        body = body.copy(selection = TextRange(at))
+                        runCatching { focus.requestFocus() }
+                        keyboard?.show()
                     }
                 }) {
                 if (body.text.isEmpty()) Text(stringResource(R.string.text_hint), style = mono.copy(color = p.muted))
