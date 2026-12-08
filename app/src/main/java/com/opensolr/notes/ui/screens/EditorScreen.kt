@@ -482,6 +482,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             // The line with the cursor stays in view: three lines under it when the keyboard comes up, and when the cursor
             // moves the text scrolls only if that line left the view, so a tap puts the cursor where the finger landed
             var lastIme by remember { mutableStateOf(imeBottom) }
+            val densityNow = androidx.compose.ui.platform.LocalDensity.current
             LaunchedEffect(body.selection, imeBottom, viewportH, layout) {
                 val l = layout ?: return@LaunchedEffect
                 val keyboardMoved = imeBottom != lastIme
@@ -492,9 +493,15 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 val (_, map) = Marks.render(body.text)
                 val at = map[body.selection.end.coerceIn(0, map.size - 1)].coerceIn(0, l.layoutInput.text.length)
                 val line = l.getLineForOffset(at)
-                val top = l.getLineTop(line); val bottom = l.getLineBottom(line)
-                val lineH = (bottom - top).coerceAtLeast(1f)
-                val wanted = bottom + (if (keyboardMoved) 3 * lineH else 0f) - viewportH
+                var top = l.getLineTop(line); val bottom = l.getLineBottom(line)
+                // in a row of pictures the cursor is a line of text at the row's bottom, not the whole row: only that is kept in view
+                val textH = with(densityNow) { mono.fontSize.toPx() } * 1.6f
+                val ls = l.getLineStart(line)
+                if (l.layoutInput.text.getStringAnnotations(Marks.PIC, ls, maxOf(ls + 1, l.getLineEnd(line))).isNotEmpty()) top = bottom - textH
+                val lineH = minOf((bottom - top).coerceAtLeast(1f), textH)
+                // when the keyboard comes up, a little room under the cursor's line, never so much that the line leaves the view
+                val room = if (keyboardMoved) (viewportH - lineH).coerceIn(0f, 3 * lineH) else 0f
+                val wanted = bottom + room - viewportH
                 when {
                     wanted > scroll.value -> scroll.animateScrollTo(wanted.toInt().coerceIn(0, scroll.maxValue))
                     top < scroll.value -> scroll.animateScrollTo(top.toInt().coerceAtLeast(0))
