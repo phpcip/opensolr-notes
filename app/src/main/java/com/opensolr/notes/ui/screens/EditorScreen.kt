@@ -267,10 +267,43 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     // A picture: picked from the gallery or taken with the camera, cropped, made 720p, kept on the phone until the sync
     // sends it, and put in the note where the cursor is, on a line of its own
     var picChoose by remember { mutableStateOf(false) }
+    val picScope = androidx.compose.runtime.rememberCoroutineScope()
+    // the picture picked by a tap (its frame and corner); Cut and Copy in the toolbar act on it
+    val picPicked = remember { mutableStateOf<String?>(null) }
+    val osClip = remember { context.getSystemService(android.content.ClipboardManager::class.java) }
+    fun picTag(id: String): MatchResult? = Regex("""<img\b[^>]*\bsrc\s*=\s*["']pic:$id["'][^>]*>""", RegexOption.IGNORE_CASE).find(body.text)
+    fun copyPic(id: String) {
+        val m = picTag(id) ?: return
+        osClip?.setPrimaryClip(android.content.ClipData.newHtmlText(PlainClipboard.LABEL, "[image]", m.value))
+    }
+    fun cutPic(id: String) {
+        val m = picTag(id) ?: return
+        copyPic(id)
+        val t = body.text
+        var s0 = m.range.first; var e0 = m.range.last + 1
+        // a picture alone on its line takes its line with it
+        if ((s0 == 0 || t[s0 - 1] == '\n') && e0 < t.length && t[e0] == '\n') e0++
+        remember(body, coalesce = false)
+        body = Marks.balance(TextFieldValue(t.substring(0, s0) + t.substring(e0), TextRange(s0)))
+        picPicked.value = null
+    }
+    fun pasteHere() {
+        val clip = osClip?.primaryClip ?: return
+        if (clip.itemCount == 0) return
+        val item = clip.getItemAt(0)
+        val raw = if (clip.description?.label == PlainClipboard.LABEL && item.htmlText != null) item.htmlText
+            else com.opensolr.notes.ui.Checklist.fromPlain(item.coerceToText(context).toString())
+        if (raw.isEmpty()) return
+        com.opensolr.notes.data.Pics.idsIn(raw).takeIf { it.isNotEmpty() }?.let { ids -> picScope.launch { ids.forEach { com.opensolr.notes.data.Pics.hold(context, vm.api, vm.prefs.indexName, it) } } }
+        val t = body.text
+        val s0 = body.selection.min; val e0 = body.selection.max
+        remember(body, coalesce = false)
+        body = Marks.balance(TextFieldValue(t.substring(0, s0) + raw + t.substring(e0), TextRange(s0 + raw.length)))
+        picPicked.value = null
+    }
     var picFull by remember { mutableStateOf<String?>(null) }
     var cropBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var picFailed by remember { mutableStateOf(false) }
-    val picScope = androidx.compose.runtime.rememberCoroutineScope()
     fun openForCrop(uri: android.net.Uri) {
         picScope.launch {
             val b = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.opensolr.notes.ui.loadForCrop(context, uri) }
@@ -360,7 +393,9 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                     ?: com.opensolr.notes.data.NoteText.plain(body.text.substring(body.selection.min, body.selection.max))
                 linkTextAtOpen = linkText
                 linkOpen = true
-            }, onPicture = { picChoose = true }, wrap = wrap, onWrap = { wrap = !wrap; vm.prefs.wordWrap = wrap },
+            }, onPicture = { picChoose = true },
+            picked = picPicked.value != null,
+            onCut = { picPicked.value?.let { cutPic(it) } }, onCopy = { picPicked.value?.let { copyPic(it) } }, onPaste = { pasteHere() }, wrap = wrap, onWrap = { wrap = !wrap; vm.prefs.wordWrap = wrap },
             canUndo = undoCount > 0, canRedo = redoCount > 0, onUndo = { undoNow() }, onRedo = { redoNow() },
         )
         Hairline()
@@ -529,7 +564,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 if (kotlin.math.abs(got - asked) > 1.5f) picAdvance = (picAdvance * got / asked).coerceIn(0.2f, 1.5f)
             }
             // the picture tapped: framed, with a corner to drag; the size being dragged to (px), shown until it is let go
-            val picOnNow = remember { mutableStateOf<String?>(null) }
+            val picOnNow = picPicked
             var picOn by picOnNow
             // the picture open at its full size, over the screen (a second tap on the picture already picked)
             var picDrag by remember { mutableStateOf<Float?>(null) }
@@ -1018,7 +1053,7 @@ private class MultiTap {
 
 /** B, I, U, the link, the checklist, then the word-wrap switch, then undo and redo. */
 @Composable
-private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: () -> Unit, onPicture: () -> Unit, wrap: Boolean, onWrap: () -> Unit, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) {
+private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: () -> Unit, onPicture: () -> Unit, picked: Boolean, onCut: () -> Unit, onCopy: () -> Unit, onPaste: () -> Unit, wrap: Boolean, onWrap: () -> Unit, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) {
     val p = LocalPalette.current
     val view = androidx.compose.ui.platform.LocalView.current
     @Composable fun IconBox(icon: Int, enabled: Boolean, on: Boolean = false, onClick: () -> Unit) {
@@ -1054,6 +1089,13 @@ private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: 
         IconBox(R.drawable.ic_wrap, enabled = true, on = wrap, onClick = onWrap)
         IconBox(R.drawable.ic_undo, enabled = canUndo, onClick = onUndo)
         IconBox(R.drawable.ic_redo, enabled = canRedo, onClick = onRedo)
+      }
+      Spacer(Modifier.width(8.dp))
+      // Cut and Copy act on the picture picked by a tap; Paste puts what was cut or copied where the cursor is
+      com.opensolr.notes.ui.Dock(fill = false) {
+        IconBox(R.drawable.ic_cut, enabled = picked, onClick = onCut)
+        IconBox(R.drawable.ic_copy, enabled = picked, onClick = onCopy)
+        IconBox(R.drawable.ic_paste, enabled = true, onClick = onPaste)
       }
     }
 }
