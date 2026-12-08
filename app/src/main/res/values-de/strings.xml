@@ -115,7 +115,7 @@
     <string name="gallery">Galerie</string>
     <string name="crop_hint">Ziehe über das Bild, um nur einen Teil davon zu behalten, oder füge es ganz ein.</string>
     <string name="whole_picture">Ganzes Bild</string>
-    <string name="insert">Einfügen</string>
+    <string name="insert">Auswahl einfügen</string>
     <string name="picture_failed">Dieses Bild konnte nicht gelesen werden. Versuche ein anderes.</string>
     <string name="ok">OK</string>
 </resources>

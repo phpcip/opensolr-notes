@@ -115,7 +115,7 @@
     <string name="gallery">ギャラリー</string>
     <string name="crop_hint">画像の上をドラッグすると一部だけを残せます。全体をそのまま挿入することもできます。</string>
     <string name="whole_picture">画像全体</string>
-    <string name="insert">挿入</string>
+    <string name="insert">選択範囲を挿入</string>
     <string name="picture_failed">この画像を読み込めませんでした。別の画像をお試しください。</string>
     <string name="ok">OK</string>
 </resources>

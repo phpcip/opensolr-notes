@@ -138,7 +138,7 @@
     <string name="gallery">Gallery</string>
     <string name="crop_hint">Drag over the picture to keep only a part of it, or insert it whole.</string>
     <string name="whole_picture">Whole picture</string>
-    <string name="insert">Insert</string>
+    <string name="insert">Insert Selection</string>
     <string name="picture_failed">This picture could not be read. Try another one.</string>
     <string name="ok">OK</string>
 </resources>

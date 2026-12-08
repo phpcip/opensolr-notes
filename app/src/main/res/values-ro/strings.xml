@@ -115,7 +115,7 @@
     <string name="gallery">Galerie</string>
     <string name="crop_hint">Trage peste poză ca să păstrezi doar o parte din ea, sau inser-o întreagă.</string>
     <string name="whole_picture">Toată poza</string>
-    <string name="insert">Inserează</string>
+    <string name="insert">Inserează selecția</string>
     <string name="picture_failed">Poza nu a putut fi citită. Încearcă alta.</string>
     <string name="ok">OK</string>
 </resources>

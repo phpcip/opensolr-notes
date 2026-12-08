@@ -115,7 +115,7 @@
     <string name="gallery">图库</string>
     <string name="crop_hint">在图片上拖动可只保留其中一部分，也可以插入整张图片。</string>
     <string name="whole_picture">整张图片</string>
-    <string name="insert">插入</string>
+    <string name="insert">插入所选部分</string>
     <string name="picture_failed">无法读取这张图片。请换一张试试。</string>
     <string name="ok">确定</string>
 </resources>
