@@ -566,10 +566,11 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                             val x = r.x - (if (wrap) 0 else hScroll.value); val y = r.top - scroll.value
                             return androidx.compose.ui.geometry.Rect(x, y, x + w, y + h)
                         }
-                        // the corner of the picture already picked is its own (the drag below)
+                        // the top-right corner of the picture already picked is its own (the drag below): at the top, the picture
+                        // stays in view while it is made smaller or larger
                         val grab = 22.dp.toPx()
                         val onCorner = pl != null && picRows.firstOrNull { it.item.substringBefore('|') == picOn }?.let { r ->
-                            val rc = rectOf(r); kotlin.math.abs(down.position.x - rc.right) < grab && kotlin.math.abs(down.position.y - rc.bottom) < grab
+                            val rc = rectOf(r); kotlin.math.abs(down.position.x - rc.right) < grab && kotlin.math.abs(down.position.y - rc.top) < grab
                         } == true
                         if (onCorner && pl != null) {
                             // the corner dragged: the picture's width follows the finger, as a share of the text's width, and the
@@ -819,7 +820,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                                 // the corner to drag: its width as a share of the text's, its proportions kept
                                 val handle = with(dens) { 22.dp.toPx() }
                                 Box(
-                                    Modifier.offset { androidx.compose.ui.unit.IntOffset((x + wPx - handle / 2).toInt(), (y + hPx - handle / 2).toInt()) }
+                                    Modifier.offset { androidx.compose.ui.unit.IntOffset((x + wPx - handle / 2).toInt(), (y - handle / 2).toInt()) }
                                         .size(22.dp).background(p.accent).border(2.dp, androidx.compose.ui.graphics.Color.White)
                                 )
                             }
