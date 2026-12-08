@@ -527,16 +527,23 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 if (kotlin.math.abs(got - asked) > 1.5f) picAdvance = (picAdvance * got / asked).coerceIn(0.2f, 1.5f)
             }
             // the picture tapped: framed, with a corner to drag; the size being dragged to (px), shown until it is let go
-            var picOn by remember { mutableStateOf<String?>(null) }
+            val picOnNow = remember { mutableStateOf<String?>(null) }
+            var picOn by picOnNow
             // the picture open at its full size, over the screen (a second tap on the picture already picked)
             var picDrag by remember { mutableStateOf<Float?>(null) }
+            val picLayoutNow = androidx.compose.runtime.rememberUpdatedState(picLayout)
+            val picRowsNow = androidx.compose.runtime.rememberUpdatedState(picRows)
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(horizontal = 12.dp, vertical = 11.dp).onSizeChanged { viewportH = it.height; viewportW = it.width }
                 // a tap on a picture picks it: its frame and its corner, no cursor and no keyboard (the text never gets that tap);
                 // a tap anywhere else lets it go and goes to the text as always
-                .pointerInput(picLayout, picRows, picOn) {
+                // one gesture handler for the whole note: it reads the pictures as they are now, so a resize that changes the
+                // note while the finger is down is never cut short by the handler starting again
+                .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        val pl = picLayout
+                        val pl = picLayoutNow.value
+                        val picRows = picRowsNow.value
+                        val picOn = picOnNow.value
                         fun rectOf(r: PicRow): androidx.compose.ui.geometry.Rect {
                             val pp = r.item.split('|')
                             val w = pl!!.widthPx(pp.getOrNull(1)?.toIntOrNull() ?: 0, pp.getOrNull(2)?.toIntOrNull() ?: 0, pp.getOrNull(3)?.toIntOrNull() ?: 0)
@@ -549,7 +556,29 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                         val onCorner = pl != null && picRows.firstOrNull { it.item.substringBefore('|') == picOn }?.let { r ->
                             val rc = rectOf(r); kotlin.math.abs(down.position.x - rc.right) < grab && kotlin.math.abs(down.position.y - rc.bottom) < grab
                         } == true
-                        if (onCorner) return@awaitEachGesture
+                        if (onCorner && pl != null) {
+                            // the corner dragged: the picture's width follows the finger, as a share of the text's width, and the
+                            // note takes each new size at once, so whatever comes after it moves along
+                            down.consume()
+                            val r0 = picRows.first { it.item.substringBefore('|') == picOn }
+                            val start = rectOf(r0).width
+                            remember(body, coalesce = false)
+                            var lastPct = -1
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                c.consume()
+                                val wNow = (start + (c.position.x - down.position.x)).coerceIn(pl.maxWidthPx * 0.1f, pl.maxWidthPx)
+                                val pct = kotlin.math.round(wNow / pl.maxWidthPx * 100f).toInt().coerceIn(10, 100)
+                                if (pct != lastPct) {
+                                    lastPct = pct
+                                    val next = Marks.withPicSize(body.text, picOn!!, pct)
+                                    if (next != body.text) body = TextFieldValue(next, TextRange(body.selection.start.coerceAtMost(next.length), body.selection.end.coerceAtMost(next.length)))
+                                }
+                                if (!c.pressed) break
+                            }
+                            return@awaitEachGesture
+                        }
                         val hit = if (pl == null) null else picRows.firstOrNull { rectOf(it).contains(down.position) }
                         if (hit != null) {
                             down.consume()
@@ -559,12 +588,12 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                                 if (ev.changes.none { it.pressed }) break
                             }
                             val hitId = hit.item.substringBefore('|')
-                            if (picOn == hitId) picFull = hitId else picOn = hitId
+                            if (picOn == hitId) picFull = hitId else picOnNow.value = hitId
                             return@awaitEachGesture
                         }
                         val up = waitForUpOrCancellation(PointerEventPass.Initial)
                         if (up == null || (up.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
-                        picOn = null
+                        picOnNow.value = null
                         // a tap in a row of pictures, past its last picture: the cursor goes right after that picture, in the
                         // row (Android would put it on the next line, where the row's line break ends)
                         val l = layout ?: return@awaitEachGesture
@@ -773,30 +802,6 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                                 Box(
                                     Modifier.offset { androidx.compose.ui.unit.IntOffset((x + wPx - handle / 2).toInt(), (y + hPx - handle / 2).toInt()) }
                                         .size(22.dp).background(p.accent).border(2.dp, androidx.compose.ui.graphics.Color.White)
-                                        .pointerInput(id, psz, pl) {
-                                            awaitEachGesture {
-                                                val down = awaitFirstDown()
-                                                down.consume()
-                                                val start = pl.widthPx(pw, ph, psz)
-                                                // one step of Undo for the whole drag; the note takes each new size as the finger moves,
-                                                // so the pictures after it move along with it
-                                                remember(body, coalesce = false)
-                                                var lastPct = -1
-                                                while (true) {
-                                                    val ev = awaitPointerEvent()
-                                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                    c.consume()
-                                                    val wNow = (start + (c.position.x - down.position.x)).coerceIn(pl.maxWidthPx * 0.1f, pl.maxWidthPx)
-                                                    val pct = kotlin.math.round(wNow / pl.maxWidthPx * 100f).toInt().coerceIn(10, 100)
-                                                    if (pct != lastPct) {
-                                                        lastPct = pct
-                                                        val next = Marks.withPicSize(body.text, id, pct)
-                                                        if (next != body.text) body = TextFieldValue(next, TextRange(body.selection.start.coerceAtMost(next.length), body.selection.end.coerceAtMost(next.length)))
-                                                    }
-                                                    if (c.changedToUpIgnoreConsumed()) break
-                                                }
-                                            }
-                                        },
                                 )
                             }
                         }
