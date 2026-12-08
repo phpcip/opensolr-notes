@@ -38,8 +38,22 @@ object Marks {
 
     /** How tall a picture's line is in the editor: as wide as the text at most, never larger than the picture itself. */
     data class PicLayout(val maxWidthPx: Float, val density: Float, val fontScale: Float) {
-        fun widthPx(w: Int, h: Int): Float = if (w > 0 && h > 0) minOf(maxWidthPx, w * density) else maxWidthPx
-        fun heightPx(w: Int, h: Int): Float = if (w > 0 && h > 0) widthPx(w, h) * h / w else maxWidthPx * 0.75f
+        /** [size] = the share of the text's width the writer gave it (10..99), 0 = its own size, as wide as the text at most. */
+        fun widthPx(w: Int, h: Int, size: Int = 0): Float = when {
+            size in 10..99 -> maxWidthPx * size / 100f
+            w > 0 && h > 0 -> minOf(maxWidthPx, w * density)
+            else -> maxWidthPx
+        }
+        fun heightPx(w: Int, h: Int, size: Int = 0): Float = if (w > 0 && h > 0) widthPx(w, h, size) * h / w else widthPx(w, h, size) * 0.75f
+    }
+
+    /** The note's text with the picture [id] given [size] (a share of the text's width, 100 = full); its tag otherwise as it was. */
+    fun withPicSize(text: String, id: String, size: Int): String {
+        val re = Regex("""<img\b[^>]*\bsrc\s*=\s*["']pic:$id["'][^>]*>""", RegexOption.IGNORE_CASE)
+        return re.replace(text) { m ->
+            val bare = m.value.replace(Regex("""\s+data-size\s*=\s*["']?\d*["']?""", RegexOption.IGNORE_CASE), "")
+            if (size in 10..99) bare.removeSuffix(">").removeSuffix("/").trimEnd() + " data-size=\"" + size + "\">" else bare
+        }
     }
 
     /** The text without tags, styled where they were (links carry a "url" annotation), plus the offset mapping. */
@@ -90,7 +104,7 @@ object Marks {
                             val pm = picSrc.find(m.groupValues[3])
                             if (pm != null) {
                                 val a = m.groupValues[3]
-                                pics.add(AnnotatedString.Range(pm.groupValues[1] + "|" + intAttr(a, "width") + "|" + intAttr(a, "height"), out.length, out.length + 1))
+                                pics.add(AnnotatedString.Range(pm.groupValues[1] + "|" + intAttr(a, "width") + "|" + intAttr(a, "height") + "|" + intAttr(a, "data-size"), out.length, out.length + 1))
                                 out.append(PIC_CHAR)
                             } else out.append("[image]")
                         }
@@ -141,10 +155,23 @@ object Marks {
         pics.forEach {
             b.addStyle(SpanStyle(color = Color.Transparent), it.start, it.end)
             b.addStringAnnotation(PIC, it.item, it.start, it.end)
-            if (picLayout != null) {
-                val parts = it.item.split('|')
-                val hPx = picLayout.heightPx(parts.getOrNull(1)?.toIntOrNull() ?: 0, parts.getOrNull(2)?.toIntOrNull() ?: 0)
-                b.addStyle(ParagraphStyle(lineHeight = (hPx / (picLayout.density * picLayout.fontScale)).sp, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)), it.start, it.end)
+        }
+        if (picLayout != null && pics.isNotEmpty()) {
+            fun parts(r: AnnotatedString.Range<String>) = r.item.split('|').let { p -> Triple(p.getOrNull(1)?.toIntOrNull() ?: 0, p.getOrNull(2)?.toIntOrNull() ?: 0, p.getOrNull(3)?.toIntOrNull() ?: 0) }
+            // each picture takes its width in the line (a tiny character spaced out to it), so smaller ones sit side by side;
+            // the pictures of one line (only spaces between them) share a paragraph as tall as the tallest
+            val unit = picLayout.density * picLayout.fontScale
+            pics.forEach {
+                val (w, h, sz) = parts(it)
+                b.addStyle(SpanStyle(fontSize = 1.sp, letterSpacing = (picLayout.widthPx(w, h, sz) / unit).sp), it.start, it.end)
+            }
+            var i = 0
+            while (i < pics.size) {
+                var j = i
+                while (j + 1 < pics.size && shownText.substring(pics[j].end, pics[j + 1].start).all { c -> c == ' ' || c == '\u00A0' || c == '\t' }) j++
+                val tall = (i..j).maxOf { k -> val (w, h, sz) = parts(pics[k]); picLayout.heightPx(w, h, sz) }
+                b.addStyle(ParagraphStyle(lineHeight = (tall / unit).sp, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Top, LineHeightStyle.Trim.None)), pics[i].start, pics[j].end)
+                i = j + 1
             }
         }
         return b.toAnnotatedString() to map

@@ -52,6 +52,8 @@ object NoteExport {
         val s: Boolean = false, val link: String? = null, val em: Float = 1f, val mark: Boolean = false, val sub: Boolean = false, val sup: Boolean = false,
         // a picture of the note: its id (the JPEG comes from the phone or from Opensolr)
         val pic: String? = null,
+        // its size in the note: a share of the text's width (10..99), 0 = its own
+        val picSize: Int = 0,
     )
 
     /** The JPEG of a picture of the note, from the phone or read from Opensolr; null when it cannot be had (it reads [image] then). */
@@ -84,7 +86,7 @@ object NoteExport {
             val box = boxes.firstOrNull { it.start <= a && it.end >= z }
             if (box != null) { line.add(Seg("", box = text[a] == Marks.BOX_ON)); continue }
             val pic = pics.firstOrNull { it.start <= a && it.end >= z }
-            if (pic != null) { line.add(Seg("", pic = pic.item.substringBefore('|'))); continue }
+            if (pic != null) { line.add(Seg("", pic = pic.item.substringBefore('|'), picSize = pic.item.split('|').getOrNull(3)?.toIntOrNull() ?: 0)); continue }
             var seg = Seg(piece, link = urls.firstOrNull { it.start <= a && it.end >= z }?.item)
             shown.spanStyles.filter { it.start <= a && it.end >= z }.forEach { r ->
                 val st = r.item
@@ -127,7 +129,7 @@ object NoteExport {
             .append(".note{font-family:'JetBrains Mono','DejaVu Sans Mono','SF Mono',Menlo,Consolas,monospace;font-size:15px;line-height:1.6;white-space:pre-wrap;word-wrap:break-word}")
             .append(".note a{color:#c05520;text-decoration:underline}.note mark{background:#f5c51855}")
             .append(".note input[type=checkbox]{width:22px;height:22px;margin:0 6px 0 0;vertical-align:-5px;accent-color:#c05520}")
-            .append(".note img{display:block;max-width:100%;height:auto;margin:8px 0}")
+            .append(".note img{display:block;max-width:100%;height:auto;margin:8px 0}.note img.s{display:inline-block;vertical-align:top;margin:8px 8px 8px 0}")
             .append("</style></head><body>")
         if (note.title.isNotBlank()) sb.append("<h1 class=\"note-title\">").append(esc(note.title.trim())).append("</h1>")
         sb.append("<div class=\"note\">")
@@ -137,7 +139,8 @@ object NoteExport {
                 if (s.box != null) { sb.append(if (s.box) "<input type=\"checkbox\" checked>" else "<input type=\"checkbox\">"); return@forEach }
                 if (s.pic != null) {
                     val b = picBytes(context, s.pic)
-                    sb.append(if (b == null) "[image]" else "<img src=\"data:image/jpeg;base64," + android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP) + "\" alt=\"\">")
+                    val sized = s.picSize in 10..99
+                    sb.append(if (b == null) "[image]" else "<img src=\"data:image/jpeg;base64," + android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP) + "\" alt=\"\"" + (if (sized) " class=\"s\" style=\"width:${s.picSize}%\"" else "") + ">")
                     return@forEach
                 }
                 var open = ""; var close = ""
@@ -190,7 +193,7 @@ object NoteExport {
                     val bmp = picBytes(context, s.pic)?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
                     if (bmp == null) { sb.append("[image]"); return@forEach }
                     // as wide as the text at most, never taller than most of a page
-                    val k = minOf(1f, 499f / bmp.width, 680f / bmp.height)
+                    val k = if (s.picSize in 10..99) minOf(499f * s.picSize / 100f / bmp.width, 680f / bmp.height) else minOf(1f, 499f / bmp.width, 680f / bmp.height)
                     val d = android.graphics.drawable.BitmapDrawable(context.resources, bmp).apply { setBounds(0, 0, (bmp.width * k).toInt().coerceAtLeast(1), (bmp.height * k).toInt().coerceAtLeast(1)) }
                     sb.append(Marks.PIC_CHAR)
                     span(android.text.style.ImageSpan(d, android.text.style.DynamicDrawableSpan.ALIGN_BOTTOM), a)
@@ -270,7 +273,7 @@ object NoteExport {
                         return@forEach
                     }
                     // the text width of the page in EMU at most; a picture is never shown larger than it is
-                    val cx = minOf(6120130L, o.outWidth * 9525L)
+                    val cx = if (s.picSize in 10..99) 6120130L * s.picSize / 100 else minOf(6120130L, o.outWidth * 9525L)
                     val cy = cx * o.outHeight / o.outWidth
                     val k = media.size
                     media.add(b)

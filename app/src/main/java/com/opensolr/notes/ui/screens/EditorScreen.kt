@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
@@ -290,7 +291,9 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             if (made == null) { picFailed = true; return@launch }
             val t = body.text
             val s0 = body.selection.min; val e0 = body.selection.max
-            val before = if (s0 > 0 && t[s0 - 1] != '\n') "\n" else ""
+            // right after a picture made smaller, the new one goes next to it, in the same line
+            val besideSmall = Regex("""<img\b[^>]*\bdata-size\s*=\s*["']?\d+["']?[^>]*>\s*$""", RegexOption.IGNORE_CASE).containsMatchIn(t.substring(0, s0))
+            val before = if (s0 > 0 && t[s0 - 1] != '\n' && !besideSmall) "\n" else ""
             val after = if (e0 < t.length && t[e0] == '\n') "" else "\n"
             val ins = before + "<img src=\"pic:" + id + "\" width=\"" + made.second + "\" height=\"" + made.third + "\">" + after
             remember(body, coalesce = false)
@@ -488,15 +491,36 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 val l = layout
                 if (l == null) emptyMap() else l.layoutInput.text.getStringAnnotations(Marks.PIC, 0, l.layoutInput.text.length).associate { it.item to it.start }
             }
-            // every picture laid out: its id and size, and the top and bottom of its line in the note
+            // every picture laid out: its id and size, where its line starts, and where it starts in that line
+            data class PicRow(val item: String, val top: Float, val bottom: Float, val x: Float)
             val picRows = remember(layout) {
                 val l = layout
                 if (l == null) emptyList() else l.layoutInput.text.getStringAnnotations(Marks.PIC, 0, l.layoutInput.text.length).map { a ->
-                    val line = l.getLineForOffset(a.start.coerceIn(0, l.layoutInput.text.length))
-                    Triple(a.item, l.getLineTop(line), l.getLineBottom(line))
+                    val at = a.start.coerceIn(0, l.layoutInput.text.length)
+                    val line = l.getLineForOffset(at)
+                    PicRow(a.item, l.getLineTop(line), l.getLineBottom(line), l.getHorizontalPosition(at, true))
                 }
             }
-            Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(horizontal = 12.dp, vertical = 11.dp).onSizeChanged { viewportH = it.height; viewportW = it.width }) {
+            // the picture tapped: framed, with a corner to drag; the size being dragged to (px), shown until it is let go
+            var picOn by remember { mutableStateOf<String?>(null) }
+            var picDrag by remember { mutableStateOf<Float?>(null) }
+            Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(horizontal = 12.dp, vertical = 11.dp).onSizeChanged { viewportH = it.height; viewportW = it.width }
+                // a tap on a picture picks it (the text still gets the tap); a tap anywhere else lets it go
+                .pointerInput(picLayout) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+                        if ((up.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+                        val pl = picLayout ?: return@awaitEachGesture
+                        val cx = up.position.x + (if (wrap) 0 else hScroll.value); val cy = up.position.y + scroll.value
+                        picOn = picRows.firstOrNull { r ->
+                            val pp = r.item.split('|')
+                            val w = pl.widthPx(pp.getOrNull(1)?.toIntOrNull() ?: 0, pp.getOrNull(2)?.toIntOrNull() ?: 0, pp.getOrNull(3)?.toIntOrNull() ?: 0)
+                            val h = pl.heightPx(pp.getOrNull(1)?.toIntOrNull() ?: 0, pp.getOrNull(2)?.toIntOrNull() ?: 0, pp.getOrNull(3)?.toIntOrNull() ?: 0)
+                            cx >= r.x && cx <= r.x + w && cy >= r.top && cy <= r.top + h
+                        }?.item?.substringBefore('|')
+                    }
+                }) {
                 if (body.text.isEmpty()) Text(stringResource(R.string.text_hint), style = mono.copy(color = p.muted))
                 val system = androidx.compose.ui.platform.LocalClipboardManager.current
                 val clipboard = remember(system) {
@@ -655,19 +679,56 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                         )
                     }
                 }
-                // the note's pictures, each over its own line (the line is as tall as the picture); a tap goes through to the text
+                // the note's pictures, each where its place in the line is (the line as tall as its tallest picture); a tap goes through to the text
                 picLayout?.let { pl ->
-                    picRows.forEach { (item, top, bottom) ->
-                        val parts = item.split('|')
-                        val pw = parts.getOrNull(1)?.toIntOrNull() ?: 0; val ph = parts.getOrNull(2)?.toIntOrNull() ?: 0
-                        val y = top - scroll.value
-                        val tall = bottom - top
-                        if (y + tall > 0 && y < viewportH) {
-                            val m = Modifier.offset { androidx.compose.ui.unit.IntOffset(-(if (wrap) 0 else hScroll.value), y.toInt()) }
-                                .size(with(dens) { pl.widthPx(pw, ph).toDp() }, with(dens) { tall.toDp() })
-                            com.opensolr.notes.ui.NotePic(vm, parts[0], m)
+                    picRows.forEach { r ->
+                        val parts = r.item.split('|')
+                        val id = parts[0]
+                        val pw = parts.getOrNull(1)?.toIntOrNull() ?: 0; val ph = parts.getOrNull(2)?.toIntOrNull() ?: 0; val psz = parts.getOrNull(3)?.toIntOrNull() ?: 0
+                        val on = picOn == id
+                        val wPx = if (on && picDrag != null) picDrag!! else pl.widthPx(pw, ph, psz)
+                        val hPx = if (pw > 0 && ph > 0) wPx * ph / pw else wPx * 0.75f
+                        val x = r.x - (if (wrap) 0 else hScroll.value)
+                        val y = r.top - scroll.value
+                        if (y + hPx > 0 && y < viewportH) {
+                            val m = Modifier.offset { androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()) }
+                                .size(with(dens) { wPx.toDp() }, with(dens) { hPx.toDp() })
+                            com.opensolr.notes.ui.NotePic(vm, id, m)
                             // inside the selection: the selection's tint over it, as over text
-                            if (picSel.first <= picAt[item]!! && picAt[item]!! < picSel.second) Box(m.background(p.accent.copy(alpha = 0.35f)))
+                            val at = picAt[r.item]
+                            if (at != null && picSel.first <= at && at < picSel.second) Box(m.background(p.accent.copy(alpha = 0.35f)))
+                            if (on) {
+                                Box(m.border(2.dp, p.accent))
+                                // the corner to drag: its width as a share of the text's, its proportions kept
+                                val handle = with(dens) { 22.dp.toPx() }
+                                Box(
+                                    Modifier.offset { androidx.compose.ui.unit.IntOffset((x + wPx - handle / 2).toInt(), (y + hPx - handle / 2).toInt()) }
+                                        .size(22.dp).background(p.accent).border(2.dp, androidx.compose.ui.graphics.Color.White)
+                                        .pointerInput(id, psz, pl) {
+                                            awaitEachGesture {
+                                                val down = awaitFirstDown()
+                                                down.consume()
+                                                val start = pl.widthPx(pw, ph, psz)
+                                                var wNow = start
+                                                while (true) {
+                                                    val ev = awaitPointerEvent()
+                                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    c.consume()
+                                                    wNow = (start + (c.position.x - down.position.x)).coerceIn(pl.maxWidthPx * 0.1f, pl.maxWidthPx)
+                                                    picDrag = wNow
+                                                    if (c.changedToUpIgnoreConsumed()) break
+                                                }
+                                                picDrag = null
+                                                val pct = kotlin.math.round(wNow / pl.maxWidthPx * 100f).toInt().coerceIn(10, 100)
+                                                val next = Marks.withPicSize(body.text, id, pct)
+                                                if (next != body.text) {
+                                                    remember(body, coalesce = false)
+                                                    body = TextFieldValue(next, TextRange(body.selection.start.coerceAtMost(next.length), body.selection.end.coerceAtMost(next.length)))
+                                                }
+                                            }
+                                        },
+                                )
+                            }
                         }
                     }
                 }
