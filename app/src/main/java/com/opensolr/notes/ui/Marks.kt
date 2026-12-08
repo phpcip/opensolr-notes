@@ -32,6 +32,8 @@ object Marks {
     /** A picture of the note on screen: one character with the "pic" annotation (id|width|height), the picture drawn over its line. */
     const val PIC = "pic"
     const val PIC_CHAR = '\u2588'
+    /** The gap after a picture made smaller, in dp: pictures side by side never touch. */
+    const val PIC_GAP_DP = 10f
     private val picSrc = Regex("""\bsrc\s*=\s*["']pic:([a-f0-9]{32})["']""", RegexOption.IGNORE_CASE)
     private fun intAttr(attrs: String, name: String): Int =
         Regex("""\b$name\s*=\s*["']?(\d{1,4})""", RegexOption.IGNORE_CASE).find(attrs)?.groupValues?.get(1)?.toIntOrNull() ?: 0
@@ -173,7 +175,9 @@ object Marks {
             val unit = picLayout.density * picLayout.fontScale
             pics.forEach {
                 val (w, h, sz) = parts(it)
-                b.addStyle(SpanStyle(fontFamily = com.opensolr.notes.ui.theme.NoteMono, fontWeight = FontWeight.Normal, fontStyle = FontStyle.Normal, fontSize = (picLayout.widthPx(w, h, sz) / 0.6f / unit).sp), it.start, it.end)
+                // a picture made smaller keeps a gap after it, so the next one never touches it
+                val room = picLayout.widthPx(w, h, sz) + (if (sz in 10..99) PIC_GAP_DP * picLayout.density else 0f)
+                b.addStyle(SpanStyle(fontFamily = com.opensolr.notes.ui.theme.NoteMono, fontWeight = FontWeight.Normal, fontStyle = FontStyle.Normal, fontSize = (room / 0.6f / unit).sp), it.start, it.end)
             }
             var i = 0
             while (i < pics.size) {
