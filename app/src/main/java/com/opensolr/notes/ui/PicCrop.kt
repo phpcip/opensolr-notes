@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -85,7 +85,25 @@ fun PicCropDialog(bitmap: Bitmap, onInsert: (android.graphics.Rect?) -> Unit, on
     // the part kept, in the picture's own pixels; null = nothing marked yet
     var part by remember(bitmap) { mutableStateOf<Rect?>(null) }
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(p.paper).safeDrawingPadding().padding(16.dp)) {
+        // the dialog's own window over the whole screen, set once; its bars as padding, never under a fixed minimum
+        // (a phone that reports 0 for the gesture bar is the real case)
+        val dview = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.DisposableEffect(dview) {
+            (dview.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
+                w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
+                if (android.os.Build.VERSION.SDK_INT >= 30) w.attributes = w.attributes.apply { fitInsetsTypes = 0 }
+            }
+            onDispose { }
+        }
+        val dd = LocalDensity.current
+        val ins = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+        val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+        val top = maxOf(with(dd) { ins.getTop(dd).toDp() }, 24.dp)
+        val bottom = maxOf(with(dd) { ins.getBottom(dd).toDp() }, 28.dp)
+        val left = with(dd) { ins.getLeft(dd, dir).toDp() }
+        val right = with(dd) { ins.getRight(dd, dir).toDp() }
+        Column(Modifier.fillMaxSize().background(p.paper).padding(start = left, top = top, end = right, bottom = bottom).padding(16.dp)) {
             Text(stringResource(R.string.picture), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = p.ink)
             Spacer(Modifier.height(4.dp))
             Text(stringResource(R.string.crop_hint), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = p.muted)
