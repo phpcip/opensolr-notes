@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.rememberScrollState
@@ -531,6 +533,19 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             var picOn by picOnNow
             // the picture open at its full size, over the screen (a second tap on the picture already picked)
             var picDrag by remember { mutableStateOf<Float?>(null) }
+            // the cursor in a row of pictures: the field would draw it as tall as the row; it is drawn as tall as a line of text instead
+            val cursorRect = remember(layout, body.selection) {
+                val l = layout
+                if (l == null || !body.selection.collapsed) null else {
+                    val (_, map) = Marks.render(body.text)
+                    val at = map[body.selection.start.coerceIn(0, map.size - 1)].coerceIn(0, l.layoutInput.text.length)
+                    val line = l.getLineForOffset(at)
+                    val ls = l.getLineStart(line); val le = l.getLineEnd(line)
+                    if (l.layoutInput.text.getStringAnnotations(Marks.PIC, ls, maxOf(ls + 1, le)).isEmpty()) null
+                    else androidx.compose.ui.geometry.Rect(l.getHorizontalPosition(at, true), l.getLineTop(line), 0f, l.getLineBottom(line))
+                }
+            }
+            val cursorInPicRow = cursorRect != null
             val picLayoutNow = androidx.compose.runtime.rememberUpdatedState(picLayout)
             val picRowsNow = androidx.compose.runtime.rememberUpdatedState(picRows)
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(horizontal = 12.dp, vertical = 11.dp).onSizeChanged { viewportH = it.height; viewportW = it.width }
@@ -630,7 +645,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalClipboardManager provides clipboard) {
                 BasicTextField(
                     value = body, onValueChange = { edit(it) },
-                    textStyle = mono, cursorBrush = SolidColor(p.accent),
+                    textStyle = mono, cursorBrush = if (cursorInPicRow) SolidColor(androidx.compose.ui.graphics.Color.Transparent) else SolidColor(p.accent),
                     visualTransformation = transform,
                     onTextLayout = { layout = it },
                     keyboardOptions = textKeyboard(false),
@@ -793,7 +808,8 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                         val y = r.top - scroll.value
                         if (y + hPx > 0 && y < viewportH) {
                             val m = Modifier.offset { androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()) }
-                                .size(with(dens) { wPx.toDp() }, with(dens) { hPx.toDp() })
+                                // its own size even when taller than the view (size() would squeeze it into the view)
+                                .wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(with(dens) { wPx.toDp() }, with(dens) { hPx.toDp() })
                             com.opensolr.notes.ui.NotePic(vm, id, m)
                             // inside the selection: the selection's tint over it, as over text
                             val at = picAt[r.item]
@@ -809,6 +825,14 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                             }
                         }
                     }
+                }
+                cursorRect?.let { r ->
+                    val lineH = with(dens) { (mono.fontSize.toPx() * 1.6f) }
+                    val y = r.bottom - lineH - scroll.value
+                    if (y + lineH > 0 && y < viewportH) Box(
+                        Modifier.offset { androidx.compose.ui.unit.IntOffset((r.left - (if (wrap) 0 else hScroll.value)).toInt(), y.toInt()) }
+                            .requiredSize(2.dp, with(dens) { lineH.toDp() }).background(p.accent)
+                    )
                 }
                 if (dragLine >= 0 && dragLine + 1 < dragTops.size) {
                     val top = dragTops[dragLine] - scroll.value
