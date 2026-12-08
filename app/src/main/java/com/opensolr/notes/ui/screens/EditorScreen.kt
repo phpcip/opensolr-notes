@@ -479,6 +479,8 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             // a picture's line: as wide as the text box at most (less the grips' room), never larger than the picture
             // how wide the placeholder block really is on this phone, per em (measured on the laid out note, below)
             var picAdvance by remember { mutableStateOf(0.6f) }
+            // measured once: the block's width is linear in its size, so one correction is exact (more would only chase rounding)
+            var picMeasured by remember { mutableStateOf(false) }
             val picLayout = remember(viewportW, dens, picAdvance) {
                 if (viewportW <= 0) null else Marks.PicLayout((viewportW - with(dens) { 34.dp.toPx() }).coerceAtLeast(1f), dens.density, dens.fontScale, picAdvance)
             }
@@ -506,6 +508,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             }
             // the placeholder of the first picture measured: when it is not as wide as asked, the block's width per em is corrected
             LaunchedEffect(layout) {
+                if (picMeasured) return@LaunchedEffect
                 val l = layout ?: return@LaunchedEffect
                 val pl = picLayout ?: return@LaunchedEffect
                 val a = l.layoutInput.text.getStringAnnotations(Marks.PIC, 0, l.layoutInput.text.length).firstOrNull() ?: return@LaunchedEffect
@@ -514,7 +517,9 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 val sz = pp.getOrNull(3)?.toIntOrNull() ?: 0
                 val asked = pl.widthPx(pp.getOrNull(1)?.toIntOrNull() ?: 0, pp.getOrNull(2)?.toIntOrNull() ?: 0, sz) + (if (sz in 10..99) Marks.PIC_GAP_DP * pl.density else 0f)
                 val got = l.getBoundingBox(a.end - 1).right - l.getBoundingBox(a.start).left
-                if (asked > 0f && got > 0f && kotlin.math.abs(got - asked) > 1.5f) picAdvance = (picAdvance * got / asked).coerceIn(0.2f, 1.5f)
+                if (asked <= 0f || got <= 0f) return@LaunchedEffect
+                picMeasured = true
+                if (kotlin.math.abs(got - asked) > 1.5f) picAdvance = (picAdvance * got / asked).coerceIn(0.2f, 1.5f)
             }
             // the picture tapped: framed, with a corner to drag; the size being dragged to (px), shown until it is let go
             var picOn by remember { mutableStateOf<String?>(null) }
@@ -744,21 +749,22 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                                                 val down = awaitFirstDown()
                                                 down.consume()
                                                 val start = pl.widthPx(pw, ph, psz)
-                                                var wNow = start
+                                                // one step of Undo for the whole drag; the note takes each new size as the finger moves,
+                                                // so the pictures after it move along with it
+                                                remember(body, coalesce = false)
+                                                var lastPct = -1
                                                 while (true) {
                                                     val ev = awaitPointerEvent()
                                                     val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                                                     c.consume()
-                                                    wNow = (start + (c.position.x - down.position.x)).coerceIn(pl.maxWidthPx * 0.1f, pl.maxWidthPx)
-                                                    picDrag = wNow
+                                                    val wNow = (start + (c.position.x - down.position.x)).coerceIn(pl.maxWidthPx * 0.1f, pl.maxWidthPx)
+                                                    val pct = kotlin.math.round(wNow / pl.maxWidthPx * 100f).toInt().coerceIn(10, 100)
+                                                    if (pct != lastPct) {
+                                                        lastPct = pct
+                                                        val next = Marks.withPicSize(body.text, id, pct)
+                                                        if (next != body.text) body = TextFieldValue(next, TextRange(body.selection.start.coerceAtMost(next.length), body.selection.end.coerceAtMost(next.length)))
+                                                    }
                                                     if (c.changedToUpIgnoreConsumed()) break
-                                                }
-                                                picDrag = null
-                                                val pct = kotlin.math.round(wNow / pl.maxWidthPx * 100f).toInt().coerceIn(10, 100)
-                                                val next = Marks.withPicSize(body.text, id, pct)
-                                                if (next != body.text) {
-                                                    remember(body, coalesce = false)
-                                                    body = TextFieldValue(next, TextRange(body.selection.start.coerceAtMost(next.length), body.selection.end.coerceAtMost(next.length)))
                                                 }
                                             }
                                         },
