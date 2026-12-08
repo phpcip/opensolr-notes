@@ -80,12 +80,13 @@ object Marks {
         // the line break right after a picture is not drawn: the picture's own paragraph already ends the line, and a
         // break there would be a second line as tall as the picture
         var afterPic = false
+        val skipped = java.util.BitSet()
         while (true) {
             val next = m?.range?.first ?: text.length
             while (i < next) {
                 map[i] = out.length
                 val c = text[i]
-                if (afterPic && c == '\n') { afterPic = false; i++; continue }
+                if (afterPic && c == '\n') { afterPic = false; skipped.set(i); i++; continue }
                 if (c != ' ' && c != '\t' && c != '\u00A0') afterPic = false
                 out.append(c); i++
             }
@@ -191,6 +192,7 @@ object Marks {
                 i = j + 1
             }
         }
+        if (!skipped.isEmpty) skippedBreaks[map] = skipped
         return b.toAnnotatedString() to map
     }
 
@@ -342,8 +344,14 @@ object Marks {
             val mid = (lo + hi + 1) / 2
             if (map[mid] <= offset) lo = mid else hi = mid - 1
         }
+        // right after a row of pictures: the cursor stays in that row (before its line break, which is not drawn), so a
+        // picture put there goes next to them
+        if (lo > 0 && map[lo - 1] == offset && skippedBreaks[map]?.get(lo - 1) == true) return lo - 1
         return lo
     }
+
+    /** For each rendering (its offset map), the line breaks after a picture that are not drawn. */
+    private val skippedBreaks = java.util.Collections.synchronizedMap(java.util.WeakHashMap<IntArray, java.util.BitSet>())
 
     private fun styleOf(t: String): SpanStyle? = when (t) {
         "b", "strong" -> SpanStyle(fontWeight = FontWeight.Bold)
