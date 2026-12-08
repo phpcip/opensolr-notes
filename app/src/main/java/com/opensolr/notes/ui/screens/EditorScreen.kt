@@ -276,9 +276,8 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
         val m = picTag(id) ?: return
         osClip?.setPrimaryClip(android.content.ClipData.newHtmlText(PlainClipboard.LABEL, "[image]", m.value))
     }
-    fun cutPic(id: String) {
+    fun deletePic(id: String) {
         val m = picTag(id) ?: return
-        copyPic(id)
         val t = body.text
         var s0 = m.range.first; var e0 = m.range.last + 1
         // a picture alone on its line takes its line with it
@@ -287,6 +286,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
         body = Marks.balance(TextFieldValue(t.substring(0, s0) + t.substring(e0), TextRange(s0)))
         picPicked.value = null
     }
+    fun cutPic(id: String) { if (picTag(id) != null) { copyPic(id); deletePic(id) } }
     fun pasteHere() {
         val clip = osClip?.primaryClip ?: return
         if (clip.itemCount == 0) return
@@ -395,7 +395,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 linkOpen = true
             }, onPicture = { picChoose = true },
             picked = picPicked.value != null,
-            onCut = { picPicked.value?.let { cutPic(it) } }, onCopy = { picPicked.value?.let { copyPic(it) } }, onPaste = { pasteHere() }, wrap = wrap, onWrap = { wrap = !wrap; vm.prefs.wordWrap = wrap },
+            onCut = { picPicked.value?.let { cutPic(it) } }, onCopy = { picPicked.value?.let { copyPic(it) } }, onPaste = { pasteHere() }, onDelete = { picPicked.value?.let { deletePic(it) } }, wrap = wrap, onWrap = { wrap = !wrap; vm.prefs.wordWrap = wrap },
             canUndo = undoCount > 0, canRedo = redoCount > 0, onUndo = { undoNow() }, onRedo = { redoNow() },
         )
         Hairline()
@@ -1060,7 +1060,7 @@ private class MultiTap {
 
 /** B, I, U, the link, the checklist, then the word-wrap switch, then undo and redo. */
 @Composable
-private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: () -> Unit, onPicture: () -> Unit, picked: Boolean, onCut: () -> Unit, onCopy: () -> Unit, onPaste: () -> Unit, wrap: Boolean, onWrap: () -> Unit, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) {
+private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: () -> Unit, onPicture: () -> Unit, picked: Boolean, onCut: () -> Unit, onCopy: () -> Unit, onPaste: () -> Unit, onDelete: () -> Unit, wrap: Boolean, onWrap: () -> Unit, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) {
     val p = LocalPalette.current
     val view = androidx.compose.ui.platform.LocalView.current
     @Composable fun IconBox(icon: Int, enabled: Boolean, on: Boolean = false, onClick: () -> Unit) {
@@ -1096,13 +1096,11 @@ private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: 
         IconBox(R.drawable.ic_wrap, enabled = true, on = wrap, onClick = onWrap)
         IconBox(R.drawable.ic_undo, enabled = canUndo, onClick = onUndo)
         IconBox(R.drawable.ic_redo, enabled = canRedo, onClick = onRedo)
-      }
-      Spacer(Modifier.width(8.dp))
-      // Cut and Copy act on the picture picked by a tap; Paste puts what was cut or copied where the cursor is
-      com.opensolr.notes.ui.Dock(fill = false) {
+        // Cut, Copy and Delete act on the picture picked by a tap; Paste puts what was cut or copied where the cursor is
         IconBox(R.drawable.ic_cut, enabled = picked, onClick = onCut)
         IconBox(R.drawable.ic_copy, enabled = picked, onClick = onCopy)
         IconBox(R.drawable.ic_paste, enabled = true, onClick = onPaste)
+        IconBox(R.drawable.ic_delete, enabled = picked, onClick = onDelete)
       }
     }
 }
