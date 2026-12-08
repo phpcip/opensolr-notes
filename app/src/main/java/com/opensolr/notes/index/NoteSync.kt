@@ -58,8 +58,6 @@ class NoteSync(private val context: Context) {
 
     /** notes_sync until nothing is left to send and the last page is read; null when all went through, else what failed. */
     private suspend fun sync(name: String, links: Boolean = false): String? {
-        // the pictures go first, so a note never reaches the index before the pictures it shows
-        com.opensolr.notes.data.Pics.send(context, api, name)?.let { return it }
         var askLinks = links
         val cursor = prefs.syncCursor.split('|').takeIf { it.size == 2 && it[0] == name }
         var since = cursor?.get(1)?.toLongOrNull() ?: 0L
@@ -75,6 +73,11 @@ class NoteSync(private val context: Context) {
             while (true) {
                 val have = db.count()
                 val sent = if (page == 0) changes else emptyList()
+                // the pictures of the notes being saved go right before them, so a note never reaches the index without its pictures
+                if (sent.isNotEmpty()) {
+                    val ids = sent.filter { !it.deleted }.flatMap { com.opensolr.notes.data.Pics.idsIn(it.text) }.toSet()
+                    com.opensolr.notes.data.Pics.send(context, api, name, ids)?.let { return it }
+                }
                 val a = try {
                     api.notesSync(name, sent, db.knownIds(sent.map { it.id }), since, mark, have, links = askLinks)
                 } catch (e: CancellationException) {

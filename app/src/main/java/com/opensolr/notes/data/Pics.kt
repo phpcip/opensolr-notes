@@ -61,12 +61,14 @@ object Pics {
         tmp.renameTo(f)
     }
 
-    /** Every picture not sent yet, sent; null when all went, else what failed (the notes then wait with them). */
-    suspend fun send(c: Context, api: OpensolrApi, index: String): String? = sendLock.withLock {
-        val files = pending(c).listFiles { f -> f.isFile && f.name.endsWith(".jpg") }.orEmpty()
+    /**
+     * The pictures of the notes being saved, sent right before them (only the ones not sent yet, [ids] of those notes);
+     * null when all went, else what failed (the notes then wait with them).
+     */
+    suspend fun send(c: Context, api: OpensolrApi, index: String, ids: Set<String>): String? = sendLock.withLock {
+        val files = pending(c).listFiles { f -> f.isFile && f.name.endsWith(".jpg") && f.name.removeSuffix(".jpg") in ids }.orEmpty()
         for (f in files) {
             val id = f.name.removeSuffix(".jpg")
-            if (!ID.matches(id)) { f.delete(); continue }
             try {
                 api.notesPicUpload(index, id, f.readBytes())
             } catch (e: CancellationException) {
@@ -108,11 +110,32 @@ object Pics {
         b
     }
 
-    /** The pictures no note on this phone shows any more, removed from it (the pending ones stay until they are sent). */
+    /**
+     * A picture pasted into a note (cut or copied from a note, same id): kept on the phone as not sent, so it goes to
+     * Opensolr again with this note's save whatever the note it came from does. Read from Opensolr when the phone has
+     * not got it. Never a copy under another id.
+     */
+    suspend fun hold(c: Context, api: OpensolrApi, index: String, id: String) = withContext(Dispatchers.IO) {
+        if (!ID.matches(id) || File(pending(c), "$id.jpg").isFile) return@withContext
+        val b = File(kept(c), "$id.jpg").takeIf { it.isFile }?.readBytes()
+            ?: (if (index.isEmpty()) null else runCatching { api.notesPic(index, id) }.getOrNull())
+            ?: return@withContext
+        add(c, id, b)
+    }
+
+    /**
+     * The pictures no note on this phone shows any more, removed from it. One not sent yet stays a day (it may be in
+     * a note being written), then goes too.
+     */
     fun prune(c: Context, shown: Set<String>) {
         kept(c).listFiles().orEmpty().forEach { f ->
             val id = f.name.removeSuffix(".jpg")
             if (f.name.startsWith(".") || (ID.matches(id) && id !in shown)) { f.delete(); cache.remove(id) }
+        }
+        val dayAgo = System.currentTimeMillis() - 86_400_000L
+        pending(c).listFiles().orEmpty().forEach { f ->
+            val id = f.name.removeSuffix(".jpg")
+            if (f.lastModified() < dayAgo && (f.name.startsWith(".") || id !in shown)) f.delete()
         }
     }
 

@@ -479,6 +479,15 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             val transform = remember(found, findAt, all, p.accent, p.onAccent, picLayout) {
                 if (found.ranges.isEmpty()) Marks.transformation(picLayout) else Find.transformation(found.ranges, findAt, all, p.accent, p.onAccent, picLayout)
             }
+            // the selection on screen, to tint the pictures inside it
+            val picSel = remember(body.text, body.selection) {
+                val (_, map) = Marks.render(body.text)
+                map[body.selection.min.coerceIn(0, map.size - 1)] to map[body.selection.max.coerceIn(0, map.size - 1)]
+            }
+            val picAt = remember(layout) {
+                val l = layout
+                if (l == null) emptyMap() else l.layoutInput.text.getStringAnnotations(Marks.PIC, 0, l.layoutInput.text.length).associate { it.item to it.start }
+            }
             // every picture laid out: its id and size, and the top and bottom of its line in the note
             val picRows = remember(layout) {
                 val l = layout
@@ -490,7 +499,9 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(horizontal = 12.dp, vertical = 11.dp).onSizeChanged { viewportH = it.height; viewportW = it.width }) {
                 if (body.text.isEmpty()) Text(stringResource(R.string.text_hint), style = mono.copy(color = p.muted))
                 val system = androidx.compose.ui.platform.LocalClipboardManager.current
-                val clipboard = remember(system) { PlainClipboard(system) }
+                val clipboard = remember(system) {
+                    PlainClipboard(system, context) { ids -> picScope.launch { ids.forEach { com.opensolr.notes.data.Pics.hold(context, vm.api, vm.prefs.indexName, it) } } }
+                }
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalClipboardManager provides clipboard) {
                 BasicTextField(
                     value = body, onValueChange = { edit(it) },
@@ -651,11 +662,13 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                         val pw = parts.getOrNull(1)?.toIntOrNull() ?: 0; val ph = parts.getOrNull(2)?.toIntOrNull() ?: 0
                         val y = top - scroll.value
                         val tall = bottom - top
-                        if (y + tall > 0 && y < viewportH) com.opensolr.notes.ui.NotePic(
-                            vm, parts[0],
-                            Modifier.offset { androidx.compose.ui.unit.IntOffset(-(if (wrap) 0 else hScroll.value), y.toInt()) }
-                                .size(with(dens) { pl.widthPx(pw, ph).toDp() }, with(dens) { tall.toDp() }),
-                        )
+                        if (y + tall > 0 && y < viewportH) {
+                            val m = Modifier.offset { androidx.compose.ui.unit.IntOffset(-(if (wrap) 0 else hScroll.value), y.toInt()) }
+                                .size(with(dens) { pl.widthPx(pw, ph).toDp() }, with(dens) { tall.toDp() })
+                            com.opensolr.notes.ui.NotePic(vm, parts[0], m)
+                            // inside the selection: the selection's tint over it, as over text
+                            if (picSel.first <= picAt[item]!! && picAt[item]!! < picSel.second) Box(m.background(p.accent.copy(alpha = 0.35f)))
+                        }
                     }
                 }
                 if (dragLine >= 0 && dragLine + 1 < dragTops.size) {
@@ -798,12 +811,32 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
  * The note's clipboard: what is copied or cut goes out as the note reads (no tags: lines, bullets, ☐ / ☑),
  * and plain text pasted in gets its checklist boxes back.
  */
-private class PlainClipboard(private val system: androidx.compose.ui.platform.ClipboardManager) : androidx.compose.ui.platform.ClipboardManager by system {
+private class PlainClipboard(
+    private val system: androidx.compose.ui.platform.ClipboardManager,
+    context: android.content.Context,
+    private val onPics: (List<String>) -> Unit,
+) : androidx.compose.ui.platform.ClipboardManager by system {
+    private val os = context.getSystemService(android.content.ClipboardManager::class.java)
+    // other apps get the note as it reads; Notes itself gets it with its tags, pictures included, as it was
     override fun setText(annotatedString: androidx.compose.ui.text.AnnotatedString) {
-        system.setText(androidx.compose.ui.text.AnnotatedString(Marks.render(annotatedString.text).first.text.replace('\u00A0', ' ').replace(Marks.PIC_CHAR.toString(), "[image]")))
+        val raw = annotatedString.text
+        val plain = Marks.render(raw).first.text.replace('\u00A0', ' ').replace(Marks.PIC_CHAR.toString(), "[image]")
+        if (os == null) { system.setText(androidx.compose.ui.text.AnnotatedString(plain)); return }
+        os.setPrimaryClip(android.content.ClipData.newHtmlText(LABEL, plain, raw))
     }
-    override fun getText(): androidx.compose.ui.text.AnnotatedString? =
-        system.getText()?.let { androidx.compose.ui.text.AnnotatedString(com.opensolr.notes.ui.Checklist.fromPlain(it.text)) }
+    override fun getText(): androidx.compose.ui.text.AnnotatedString? {
+        val clip = os?.primaryClip
+        if (clip != null && clip.description?.label == LABEL && clip.itemCount > 0) {
+            val raw = clip.getItemAt(0).htmlText
+            if (raw != null) {
+                // a picture of a note pasted here goes to Opensolr again with this note's save
+                com.opensolr.notes.data.Pics.idsIn(raw).takeIf { it.isNotEmpty() }?.let(onPics)
+                return androidx.compose.ui.text.AnnotatedString(raw)
+            }
+        }
+        return system.getText()?.let { androidx.compose.ui.text.AnnotatedString(com.opensolr.notes.ui.Checklist.fromPlain(it.text)) }
+    }
+    companion object { const val LABEL = "opensolr-notes" }
 }
 
 /** Counts taps that land close together in space and time: 1, 2, 3… */
