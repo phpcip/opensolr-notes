@@ -505,20 +505,38 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             var picOn by remember { mutableStateOf<String?>(null) }
             var picDrag by remember { mutableStateOf<Float?>(null) }
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(horizontal = 12.dp, vertical = 11.dp).onSizeChanged { viewportH = it.height; viewportW = it.width }
-                // a tap on a picture picks it (the text still gets the tap); a tap anywhere else lets it go
-                .pointerInput(picLayout) {
+                // a tap on a picture picks it: its frame and its corner, no cursor and no keyboard (the text never gets that tap);
+                // a tap anywhere else lets it go and goes to the text as always
+                .pointerInput(picLayout, picRows, picOn) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
-                        if ((up.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
-                        val pl = picLayout ?: return@awaitEachGesture
-                        val cx = up.position.x + (if (wrap) 0 else hScroll.value); val cy = up.position.y + scroll.value
-                        picOn = picRows.firstOrNull { r ->
+                        val pl = picLayout
+                        fun rectOf(r: PicRow): androidx.compose.ui.geometry.Rect {
                             val pp = r.item.split('|')
-                            val w = pl.widthPx(pp.getOrNull(1)?.toIntOrNull() ?: 0, pp.getOrNull(2)?.toIntOrNull() ?: 0, pp.getOrNull(3)?.toIntOrNull() ?: 0)
+                            val w = pl!!.widthPx(pp.getOrNull(1)?.toIntOrNull() ?: 0, pp.getOrNull(2)?.toIntOrNull() ?: 0, pp.getOrNull(3)?.toIntOrNull() ?: 0)
                             val h = pl.heightPx(pp.getOrNull(1)?.toIntOrNull() ?: 0, pp.getOrNull(2)?.toIntOrNull() ?: 0, pp.getOrNull(3)?.toIntOrNull() ?: 0)
-                            cx >= r.x && cx <= r.x + w && cy >= r.top && cy <= r.top + h
-                        }?.item?.substringBefore('|')
+                            val x = r.x - (if (wrap) 0 else hScroll.value); val y = r.top - scroll.value
+                            return androidx.compose.ui.geometry.Rect(x, y, x + w, y + h)
+                        }
+                        // the corner of the picture already picked is its own (the drag below)
+                        val grab = 22.dp.toPx()
+                        val onCorner = pl != null && picRows.firstOrNull { it.item.substringBefore('|') == picOn }?.let { r ->
+                            val rc = rectOf(r); kotlin.math.abs(down.position.x - rc.right) < grab && kotlin.math.abs(down.position.y - rc.bottom) < grab
+                        } == true
+                        if (onCorner) return@awaitEachGesture
+                        val hit = if (pl == null) null else picRows.firstOrNull { rectOf(it).contains(down.position) }
+                        if (hit != null) {
+                            down.consume()
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                ev.changes.forEach { it.consume() }
+                                if (ev.changes.none { it.pressed }) break
+                            }
+                            picOn = hit.item.substringBefore('|')
+                            return@awaitEachGesture
+                        }
+                        val up = waitForUpOrCancellation(PointerEventPass.Initial)
+                        if (up != null && (up.position - down.position).getDistance() <= viewConfiguration.touchSlop) picOn = null
                     }
                 }) {
                 if (body.text.isEmpty()) Text(stringResource(R.string.text_hint), style = mono.copy(color = p.muted))

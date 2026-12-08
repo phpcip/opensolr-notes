@@ -72,9 +72,18 @@ object Marks {
         var i = 0
         var m = token.find(text)
         fun breakLine() { if (out.isNotEmpty() && out[out.length - 1] != '\n') out.append('\n') }
+        // the line break right after a picture is not drawn: the picture's own paragraph already ends the line, and a
+        // break there would be a second line as tall as the picture
+        var afterPic = false
         while (true) {
             val next = m?.range?.first ?: text.length
-            while (i < next) { map[i] = out.length; out.append(text[i]); i++ }
+            while (i < next) {
+                map[i] = out.length
+                val c = text[i]
+                if (afterPic && c == '\n') { afterPic = false; i++; continue }
+                if (c != ' ' && c != '\t' && c != '\u00A0') afterPic = false
+                out.append(c); i++
+            }
             if (m == null) break
             val start = m.range.first
             map[start] = out.length
@@ -106,6 +115,7 @@ object Marks {
                                 val a = m.groupValues[3]
                                 pics.add(AnnotatedString.Range(pm.groupValues[1] + "|" + intAttr(a, "width") + "|" + intAttr(a, "height") + "|" + intAttr(a, "data-size"), out.length, out.length + 1))
                                 out.append(PIC_CHAR)
+                                afterPic = true
                             } else out.append("[image]")
                         }
                         "input" -> NoteText.checkbox(m.groupValues[3])?.let { on ->
