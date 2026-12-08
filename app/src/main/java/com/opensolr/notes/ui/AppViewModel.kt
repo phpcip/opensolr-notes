@@ -256,6 +256,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The note written where it is, the editor staying open (the app going to the background); its id. */
+    fun saveInPlace(id: String?, title: String, text: String, category: String): String {
+        val n = db.save(id, title, text, category)
+        reload()
+        pushNow()
+        return n.id
+    }
+
     /** A note dragged to another place: the list on screen follows the finger; the order is written when the drag ends. */
     fun move(fromId: String, toId: String) {
         val ids = notes.map { it.id }.toMutableList()

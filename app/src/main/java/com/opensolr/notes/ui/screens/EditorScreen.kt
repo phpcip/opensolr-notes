@@ -140,10 +140,30 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     var wrap by remember { mutableStateOf(vm.prefs.wordWrap) }
     LaunchedEffect(Unit) { vm.ready(); if (existing == null) runCatching { focus.requestFocus() } }
 
+    // what is saved now: the note's id once written (a new note gets one at its first save), and its text and title then
+    val savedId = remember { mutableStateOf(existing?.id) }
+    val savedText = remember { mutableStateOf(existing?.text) }
+    val savedTitle = remember { mutableStateOf(existing?.title) }
+    fun unsaved() = body.text.isNotBlank() && (savedId.value == null || savedTitle.value != title.trim() || savedText.value != body.text)
+    // every way out of the note saves it first: the back arrow, the system back (button or swipe)
     fun saveAndClose() {
-        val text = body.text
-        val changed = existing == null || existing.title != title.trim() || existing.text != text || false
-        if (text.isNotBlank() && changed) vm.save(existing?.id, title, text, category) else vm.back()
+        if (unsaved()) vm.save(savedId.value, title, body.text, category) else vm.back()
+    }
+    androidx.activity.compose.BackHandler { saveAndClose() }
+    // the app left with the note open (home, another app, the screen off): written where it is, the editor stays
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val saveHere = androidx.compose.runtime.rememberUpdatedState {
+        if (unsaved()) {
+            savedId.value = vm.saveInPlace(savedId.value, title, body.text, category)
+            savedText.value = body.text; savedTitle.value = title.trim()
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) saveHere.value()
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
     }
 
     /**
