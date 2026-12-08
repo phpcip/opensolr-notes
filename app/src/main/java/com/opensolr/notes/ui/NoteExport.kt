@@ -114,7 +114,7 @@ object NoteExport {
     }
 
     fun txt(note: Note): ByteArray {
-        val body = Marks.render(note.text).first.text.replace('\u00A0', ' ').replace(Marks.PIC_CHAR.toString(), "[image]").replace(Regex("[ \t]+\n"), "\n").trim('\n')
+        val body = Marks.render(note.text).first.text.replace('\u00A0', ' ').replace(Marks.PIC_RUN, "[image]").replace(Regex("[ \t]+\n"), "\n").trim('\n')
         return ((if (note.title.isNotBlank()) note.title.trim() + "\n\n" else "") + body + "\n").toByteArray()
     }
 

@@ -34,12 +34,15 @@ object Marks {
     const val PIC_CHAR = '\u2588'
     /** The gap after a picture made smaller, in dp: pictures side by side never touch. */
     const val PIC_GAP_DP = 10f
+    /** A picture holds its place with this many blocks (Android caps one character's width, so one is not enough). */
+    const val PIC_SPAN = 8
+    val PIC_RUN = PIC_CHAR.toString().repeat(PIC_SPAN)
     private val picSrc = Regex("""\bsrc\s*=\s*["']pic:([a-f0-9]{32})["']""", RegexOption.IGNORE_CASE)
     private fun intAttr(attrs: String, name: String): Int =
         Regex("""\b$name\s*=\s*["']?(\d{1,4})""", RegexOption.IGNORE_CASE).find(attrs)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
     /** How tall a picture's line is in the editor: as wide as the text at most, never larger than the picture itself. */
-    data class PicLayout(val maxWidthPx: Float, val density: Float, val fontScale: Float) {
+    data class PicLayout(val maxWidthPx: Float, val density: Float, val fontScale: Float, val advance: Float = 0.6f) {
         /** [size] = the share of the text's width the writer gave it (10..99), 0 = its own size, as wide as the text at most. */
         fun widthPx(w: Int, h: Int, size: Int = 0): Float = when {
             size in 10..99 -> maxWidthPx * size / 100f
@@ -115,8 +118,8 @@ object Marks {
                             val pm = picSrc.find(m.groupValues[3])
                             if (pm != null) {
                                 val a = m.groupValues[3]
-                                pics.add(AnnotatedString.Range(pm.groupValues[1] + "|" + intAttr(a, "width") + "|" + intAttr(a, "height") + "|" + intAttr(a, "data-size"), out.length, out.length + 1))
-                                out.append(PIC_CHAR)
+                                pics.add(AnnotatedString.Range(pm.groupValues[1] + "|" + intAttr(a, "width") + "|" + intAttr(a, "height") + "|" + intAttr(a, "data-size"), out.length, out.length + PIC_SPAN))
+                                out.append(PIC_RUN)
                                 afterPic = true
                             } else out.append("[image]")
                         }
@@ -177,7 +180,7 @@ object Marks {
                 val (w, h, sz) = parts(it)
                 // a picture made smaller keeps a gap after it, so the next one never touches it
                 val room = picLayout.widthPx(w, h, sz) + (if (sz in 10..99) PIC_GAP_DP * picLayout.density else 0f)
-                b.addStyle(SpanStyle(fontFamily = com.opensolr.notes.ui.theme.NoteMono, fontWeight = FontWeight.Normal, fontStyle = FontStyle.Normal, fontSize = (room / 0.6f / unit).sp), it.start, it.end)
+                b.addStyle(SpanStyle(fontFamily = com.opensolr.notes.ui.theme.NoteMono, fontWeight = FontWeight.Normal, fontStyle = FontStyle.Normal, fontSize = (room / PIC_SPAN / picLayout.advance / unit).sp), it.start, it.end)
             }
             var i = 0
             while (i < pics.size) {
@@ -318,8 +321,10 @@ object Marks {
         val back = before.selection.start == p + 1
         val (shown, map) = render(old)
         val cr = map[before.selection.start.coerceIn(0, old.length)]
-        val ti = if (back) cr - 1 else cr
+        var ti = if (back) cr - 1 else cr
         if (ti < 0 || ti >= shown.length) return before
+        // a picture is several blocks on screen: any of them takes the whole picture
+        shown.getStringAnnotations(PIC, ti, ti + 1).firstOrNull()?.let { ti = it.start }
         // the original offset of the shown character: the last offset that maps to it and the next one past it
         var k = -1
         for (i in 0 until old.length) if (map[i] == ti && map[i + 1] > ti) { k = i; break }

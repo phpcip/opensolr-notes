@@ -477,8 +477,10 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             val all = p.accent.copy(alpha = 0.22f)
             val dens = androidx.compose.ui.platform.LocalDensity.current
             // a picture's line: as wide as the text box at most (less the grips' room), never larger than the picture
-            val picLayout = remember(viewportW, dens) {
-                if (viewportW <= 0) null else Marks.PicLayout((viewportW - with(dens) { 34.dp.toPx() }).coerceAtLeast(1f), dens.density, dens.fontScale)
+            // how wide the placeholder block really is on this phone, per em (measured on the laid out note, below)
+            var picAdvance by remember { mutableStateOf(0.6f) }
+            val picLayout = remember(viewportW, dens, picAdvance) {
+                if (viewportW <= 0) null else Marks.PicLayout((viewportW - with(dens) { 34.dp.toPx() }).coerceAtLeast(1f), dens.density, dens.fontScale, picAdvance)
             }
             val transform = remember(found, findAt, all, p.accent, p.onAccent, picLayout) {
                 if (found.ranges.isEmpty()) Marks.transformation(picLayout) else Find.transformation(found.ranges, findAt, all, p.accent, p.onAccent, picLayout)
@@ -501,6 +503,18 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                     val line = l.getLineForOffset(at)
                     PicRow(a.item, l.getLineTop(line), l.getLineBottom(line), l.getHorizontalPosition(at, true))
                 }
+            }
+            // the placeholder of the first picture measured: when it is not as wide as asked, the block's width per em is corrected
+            LaunchedEffect(layout) {
+                val l = layout ?: return@LaunchedEffect
+                val pl = picLayout ?: return@LaunchedEffect
+                val a = l.layoutInput.text.getStringAnnotations(Marks.PIC, 0, l.layoutInput.text.length).firstOrNull() ?: return@LaunchedEffect
+                if (a.end > l.layoutInput.text.length || l.getLineForOffset(a.start) != l.getLineForOffset(a.end - 1)) return@LaunchedEffect
+                val pp = a.item.split('|')
+                val sz = pp.getOrNull(3)?.toIntOrNull() ?: 0
+                val asked = pl.widthPx(pp.getOrNull(1)?.toIntOrNull() ?: 0, pp.getOrNull(2)?.toIntOrNull() ?: 0, sz) + (if (sz in 10..99) Marks.PIC_GAP_DP * pl.density else 0f)
+                val got = l.getBoundingBox(a.end - 1).right - l.getBoundingBox(a.start).left
+                if (asked > 0f && got > 0f && kotlin.math.abs(got - asked) > 1.5f) picAdvance = (picAdvance * got / asked).coerceIn(0.2f, 1.5f)
             }
             // the picture tapped: framed, with a corner to drag; the size being dragged to (px), shown until it is let go
             var picOn by remember { mutableStateOf<String?>(null) }
@@ -903,7 +917,7 @@ private class PlainClipboard(
     // other apps get the note as it reads; Notes itself gets it with its tags, pictures included, as it was
     override fun setText(annotatedString: androidx.compose.ui.text.AnnotatedString) {
         val raw = annotatedString.text
-        val plain = Marks.render(raw).first.text.replace('\u00A0', ' ').replace(Marks.PIC_CHAR.toString(), "[image]")
+        val plain = Marks.render(raw).first.text.replace('\u00A0', ' ').replace(Marks.PIC_RUN, "[image]")
         if (os == null) { system.setText(androidx.compose.ui.text.AnnotatedString(plain)); return }
         os.setPrimaryClip(android.content.ClipData.newHtmlText(LABEL, plain, raw))
     }
