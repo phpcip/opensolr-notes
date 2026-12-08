@@ -170,7 +170,7 @@ fun NotesScreen(vm: AppViewModel) {
                         AiHintsCard(vm.aiText, vm.aiRunning, onAsk = { vm.askAi() }, onClose = { vm.stopAi() })
                     }
                     items(found, key = { it.first.id }) { (note, snippet) ->
-                        NoteRow(note, snippet, onOpen = { if (selected.isNotEmpty()) pick(note.id) else vm.open(note.id) }, picked = note.id in selected, linked = note.id in vm.linkedNotes)
+                        NoteRow(vm, note, snippet, onOpen = { if (selected.isNotEmpty()) pick(note.id) else vm.open(note.id) }, picked = note.id in selected, linked = note.id in vm.linkedNotes)
                     }
                 }
                 FastScroller(resultState, resultIndex)
@@ -234,7 +234,7 @@ fun NotesScreen(vm: AppViewModel) {
                                 note = note,
                                 onDelete = { confirmDelete = note.id },
                             ) {
-                                NoteRow(note, null, onOpen = { if (selected.isNotEmpty()) pick(note.id) else vm.open(note.id) }, picked = note.id in selected, linked = note.id in vm.linkedNotes) {
+                                NoteRow(vm, note, null, onOpen = { if (selected.isNotEmpty()) pick(note.id) else vm.open(note.id) }, picked = note.id in selected, linked = note.id in vm.linkedNotes) {
                                     // The grip: three lines at the right of the row. Held still or dragged, the note is caught
                                     // (a double knock, the row lifted) and then follows the finger.
                                     Box(
@@ -407,11 +407,14 @@ private fun SwipeRow(note: Note, onDelete: () -> Unit, content: @Composable () -
 
 @androidx.compose.runtime.Composable
 @kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-private fun NoteRow(note: Note, snippet: String?, onOpen: () -> Unit, picked: Boolean = false, linked: Boolean = false, trailing: (@Composable () -> Unit)? = null) {
+private fun NoteRow(vm: AppViewModel, note: Note, snippet: String?, onOpen: () -> Unit, picked: Boolean = false, linked: Boolean = false, trailing: (@Composable () -> Unit)? = null) {
     val p = LocalPalette.current
     // the long press that picks a note is the list's (dragSelect), so a drag after it picks a range
     Row(Modifier.fillMaxWidth().background(if (picked) p.band else p.paper).hapticClickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
     if (picked) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = p.accent, modifier = Modifier.padding(start = 14.dp).size(22.dp))
+    // the note's first picture, small, as its thumbnail
+    val firstPic = remember(note.text) { com.opensolr.notes.data.Pics.idsIn(note.text).firstOrNull() }
+    if (firstPic != null) com.opensolr.notes.ui.NoteThumb(vm, firstPic, Modifier.padding(start = 16.dp).size(56.dp))
     Column(Modifier.weight(1f).padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp, top = 12.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // a link that still opens: anyone who has it reads (or edits) this note in a browser

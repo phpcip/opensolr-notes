@@ -140,8 +140,8 @@ class OpensolrApi(private val prefs: AppPrefs) {
     }
 
     /** The JPEG of one picture of the index's notes; null when Opensolr has no such picture. */
-    suspend fun notesPic(name: String, pic: String): ByteArray? = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(AI + "notes_pic").post(form { add("index_name", name); add("pic", pic) }).build()
+    suspend fun notesPic(name: String, pic: String, thumb: Boolean = false): ByteArray? = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(AI + "notes_pic").post(form { add("index_name", name); add("pic", pic); if (thumb) add("thumb", "1") }).build()
         Http.client.newCall(request).execute().use { r ->
             val bytes = r.body?.bytes() ?: ByteArray(0)
             when {

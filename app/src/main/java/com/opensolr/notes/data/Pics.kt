@@ -98,6 +98,35 @@ object Pics {
         b
     }
 
+    /**
+     * The small copy of a picture, for the list of notes: kept on the phone (made from the picture when the phone has
+     * it, else read from Opensolr once); null when it cannot be had now.
+     */
+    suspend fun thumb(c: Context, api: OpensolrApi, index: String, id: String): ImageBitmap? = withContext(Dispatchers.IO) {
+        cache.get("t:$id")?.let { return@withContext it }
+        val tf = File(kept(c), "$id.t.jpg")
+        if (!tf.isFile) {
+            val full = file(c, id)
+            val bytes: ByteArray? = if (full != null) {
+                runCatching {
+                    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(full.path, o)
+                    var s = 1
+                    while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 320) s *= 2
+                    val b = BitmapFactory.decodeFile(full.path, BitmapFactory.Options().apply { inSampleSize = s })
+                    ByteArrayOutputStream().use { out -> b.compress(Bitmap.CompressFormat.JPEG, 80, out); b.recycle(); out.toByteArray() }
+                }.getOrNull()
+            } else if (index.isNotEmpty()) runCatching { api.notesPic(index, id, thumb = true) }.getOrNull() else null
+            if (bytes == null) return@withContext null
+            val tmp = File(kept(c), ".$id.t.tmp")
+            tmp.writeBytes(bytes)
+            tmp.renameTo(tf)
+        }
+        val b = BitmapFactory.decodeFile(tf.path)?.asImageBitmap() ?: return@withContext null
+        cache.put("t:$id", b)
+        b
+    }
+
     /** The JPEG of a picture: from the phone, or read from Opensolr and kept; null when it cannot be had now. */
     suspend fun bytes(c: Context, api: OpensolrApi, index: String, id: String): ByteArray? = withContext(Dispatchers.IO) {
         file(c, id)?.let { return@withContext runCatching { it.readBytes() }.getOrNull() }
@@ -129,8 +158,9 @@ object Pics {
      */
     fun prune(c: Context, shown: Set<String>) {
         kept(c).listFiles().orEmpty().forEach { f ->
-            val id = f.name.removeSuffix(".jpg")
-            if (f.name.startsWith(".") || (ID.matches(id) && id !in shown)) { f.delete(); cache.remove(id) }
+            // a picture and its small copy (<id>.t.jpg) go together
+            val id = f.name.substringBefore('.')
+            if (f.name.startsWith(".") || (ID.matches(id) && id !in shown)) { f.delete(); cache.remove(id); cache.remove("t:$id") }
         }
         val dayAgo = System.currentTimeMillis() - 86_400_000L
         pending(c).listFiles().orEmpty().forEach { f ->

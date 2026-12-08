@@ -203,6 +203,22 @@ fun PicCropDialog(bitmap: Bitmap, onInsert: (android.graphics.Rect?) -> Unit, on
     }
 }
 
+/** The first picture of a note, small and square, at the start of its row in the list (nothing while it comes). */
+@Composable
+fun NoteThumb(vm: AppViewModel, id: String, modifier: Modifier) {
+    val p = LocalPalette.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, id) {
+        value = Pics.thumb(context, vm.api, vm.prefs.indexName, id)
+    }
+    val b = bmp
+    if (b != null) {
+        Image(b, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.border(1.dp, p.hairline))
+    } else {
+        Box(modifier.background(p.band).border(1.dp, p.hairline))
+    }
+}
+
 /** A picture of the note, from the phone or from Opensolr; a quiet box while it comes, or when it cannot be had now. */
 @Composable
 fun NotePic(vm: AppViewModel, id: String, modifier: Modifier) {
