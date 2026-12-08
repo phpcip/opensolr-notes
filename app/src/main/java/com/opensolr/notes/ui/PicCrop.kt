@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.mandatorySystemGestures
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -97,12 +98,33 @@ fun PicCropDialog(bitmap: Bitmap, onInsert: (android.graphics.Rect?) -> Unit, on
             onDispose { }
         }
         val dd = LocalDensity.current
-        val ins = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+        // where the window really is: placed under the status bar it reaches past the screen's bottom by that much
+        var above by remember { mutableStateOf(0) }
+        var past by remember { mutableStateOf(0) }
+        androidx.compose.runtime.DisposableEffect(dview) {
+            val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                val at = IntArray(2)
+                dview.getLocationOnScreen(at)
+                val screenH = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    dview.context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds.height()
+                } else {
+                    @Suppress("DEPRECATION")
+                    android.util.DisplayMetrics().also { dview.display?.getRealMetrics(it) }.heightPixels
+                }
+                val over = (at[1] + dview.height - screenH).coerceAtLeast(0)
+                if (screenH > 0 && (over != past || at[1] != above)) { past = over; above = at[1] }
+            }
+            dview.viewTreeObserver.addOnGlobalLayoutListener(listener)
+            onDispose { dview.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
+        }
         val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
-        val top = maxOf(with(dd) { ins.getTop(dd).toDp() }, 24.dp)
-        val bottom = maxOf(with(dd) { ins.getBottom(dd).toDp() }, 28.dp)
-        val left = with(dd) { ins.getLeft(dd, dir).toDp() }
-        val right = with(dd) { ins.getRight(dd, dir).toDp() }
+        val bars = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+        val swipe = androidx.compose.foundation.layout.WindowInsets.mandatorySystemGestures
+        // the status bar only where the window is under it; the swipe-up zone at the bottom left free, never less than 28dp
+        val top = maxOf(with(dd) { (bars.getTop(dd) - above).coerceAtLeast(0).toDp() }, 24.dp)
+        val bottom = maxOf(with(dd) { maxOf(bars.getBottom(dd), swipe.getBottom(dd)).toDp() }, 28.dp) + with(dd) { past.toDp() }
+        val left = with(dd) { bars.getLeft(dd, dir).toDp() }
+        val right = with(dd) { bars.getRight(dd, dir).toDp() }
         Column(Modifier.fillMaxSize().background(p.paper).padding(start = left, top = top, end = right, bottom = bottom).padding(16.dp)) {
             Text(stringResource(R.string.picture), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = p.ink)
             Spacer(Modifier.height(4.dp))
