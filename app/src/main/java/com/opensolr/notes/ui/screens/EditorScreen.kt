@@ -264,6 +264,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     // A picture: picked from the gallery or taken with the camera, cropped, made 720p, kept on the phone until the sync
     // sends it, and put in the note where the cursor is, on a line of its own
     var picChoose by remember { mutableStateOf(false) }
+    var picFull by remember { mutableStateOf<String?>(null) }
     var cropBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var picFailed by remember { mutableStateOf(false) }
     val picScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -503,6 +504,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             }
             // the picture tapped: framed, with a corner to drag; the size being dragged to (px), shown until it is let go
             var picOn by remember { mutableStateOf<String?>(null) }
+            // the picture open at its full size, over the screen (a second tap on the picture already picked)
             var picDrag by remember { mutableStateOf<Float?>(null) }
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(horizontal = 12.dp, vertical = 11.dp).onSizeChanged { viewportH = it.height; viewportW = it.width }
                 // a tap on a picture picks it: its frame and its corner, no cursor and no keyboard (the text never gets that tap);
@@ -532,7 +534,8 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                                 ev.changes.forEach { it.consume() }
                                 if (ev.changes.none { it.pressed }) break
                             }
-                            picOn = hit.item.substringBefore('|')
+                            val hitId = hit.item.substringBefore('|')
+                            if (picOn == hitId) picFull = hitId else picOn = hitId
                             return@awaitEachGesture
                         }
                         val up = waitForUpOrCancellation(PointerEventPass.Initial)
@@ -859,6 +862,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             containerColor = pal.paper, titleContentColor = pal.ink, textContentColor = pal.muted,
         )
     }
+    picFull?.let { id -> com.opensolr.notes.ui.PicViewer(vm, id) { picFull = null } }
     cropBitmap?.let { b ->
         com.opensolr.notes.ui.PicCropDialog(b, onInsert = { crop -> cropBitmap = null; insertPic(b, crop) }, onCancel = { cropBitmap = null; camFile.delete() })
     }
