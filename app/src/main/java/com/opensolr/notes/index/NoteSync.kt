@@ -34,7 +34,7 @@ class NoteSync(private val context: Context) {
         linked = null
         try {
             index.ensureConfig(connection)
-            sync(connection.indexName, links = true)
+            sync(connection.indexName, links = true).also { if (it == null) com.opensolr.notes.data.Pics.prune(context, db.picIds()) }
         } catch (e: IndexMissingException) {
             // the index went away or changed owner: made or chosen again, then synced once more
             NotesIndex.refresh()
@@ -58,6 +58,8 @@ class NoteSync(private val context: Context) {
 
     /** notes_sync until nothing is left to send and the last page is read; null when all went through, else what failed. */
     private suspend fun sync(name: String, links: Boolean = false): String? {
+        // the pictures go first, so a note never reaches the index before the pictures it shows
+        com.opensolr.notes.data.Pics.send(context, api, name)?.let { return it }
         var askLinks = links
         val cursor = prefs.syncCursor.split('|').takeIf { it.size == 2 && it[0] == name }
         var since = cursor?.get(1)?.toLongOrNull() ?: 0L

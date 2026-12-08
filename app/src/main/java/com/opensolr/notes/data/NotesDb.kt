@@ -182,6 +182,11 @@ class NotesDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "
         }
     }
 
+    /** Every picture the notes on this phone show (deleted ones not yet sent included: their pictures are still theirs). */
+    fun picIds(): Set<String> = readableDatabase.rawQuery("SELECT text FROM note WHERE text LIKE '%pic:%'", null).use { c ->
+        buildSet { while (c.moveToNext()) addAll(Pics.idsIn(c.getString(0) ?: "")) }
+    }
+
     fun clearAll() {
         writableDatabase.delete("note", null, null)
         writableDatabase.delete("known", null, null)

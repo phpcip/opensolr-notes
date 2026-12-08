@@ -131,6 +131,31 @@ class OpensolrApi(private val prefs: AppPrefs) {
         json.optLong("updated_l", note.updatedAt)
     }
 
+    /** One picture of a note (a JPEG made by the app) kept with the index's pictures on Opensolr. */
+    suspend fun notesPicUpload(name: String, pic: String, jpeg: ByteArray) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("email", email).put("api_key", key).put("index_name", name).put("pic", pic)
+            .put("data", android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP))
+        val text = execute(Request.Builder().url(AI + "notes_pic_upload").post(body.toString().toRequestBody(JSON)).build())
+        if (!obj(text).optBoolean("status")) throw ServiceException(message(text))
+    }
+
+    /** The JPEG of one picture of the index's notes; null when Opensolr has no such picture. */
+    suspend fun notesPic(name: String, pic: String): ByteArray? = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(AI + "notes_pic").post(form { add("index_name", name); add("pic", pic) }).build()
+        Http.client.newCall(request).execute().use { r ->
+            val bytes = r.body?.bytes() ?: ByteArray(0)
+            when {
+                r.code == 200 && bytes.size > 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() -> bytes
+                r.code == 404 -> null
+                else -> {
+                    val text = String(bytes)
+                    if (text.contains("ERROR_AUTHENTICATION_FAILED")) signedOut(keyOf(request))
+                    throw ServiceException(message(text))
+                }
+            }
+        }
+    }
+
     /** A link of one note (https://notes.opensolr.com/n/<token>), opened in a browser by anyone who has it. */
     data class NoteLink(val token: String, val url: String, val canWrite: Boolean, val expiresAt: Long, val expired: Boolean, val createdAt: Long, val noteId: String = "")
 

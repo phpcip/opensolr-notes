@@ -1,0 +1,180 @@
+package com.opensolr.notes.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.net.Uri
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.opensolr.notes.R
+import com.opensolr.notes.data.Pics
+import com.opensolr.notes.ui.theme.LocalPalette
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/** The picture picked or taken, upright (its EXIF turn applied) and at most 2560 px on its long edge; null when it cannot be read. */
+fun loadForCrop(context: Context, uri: Uri): Bitmap? = runCatching {
+    val cr = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2560) sample *= 2
+    val bmp = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null
+    val turn = cr.openInputStream(uri)?.use {
+        when (android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+    } ?: 0f
+    if (turn == 0f) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(turn) }, true).also { if (it !== bmp) bmp.recycle() }
+}.getOrNull()
+
+/**
+ * The picture before it goes into the note: drag over it to keep a part (drag a corner to change the part, inside it to
+ * move it), then Insert; Whole picture keeps all of it. [onInsert] gets the part in the picture's pixels, null for all of it.
+ */
+@Composable
+fun PicCropDialog(bitmap: Bitmap, onInsert: (android.graphics.Rect?) -> Unit, onCancel: () -> Unit) {
+    val p = LocalPalette.current
+    val image = remember(bitmap) { bitmap.asImageBitmap() }
+    // the part kept, in the picture's own pixels; null = nothing marked yet
+    var part by remember(bitmap) { mutableStateOf<Rect?>(null) }
+    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(p.paper).safeDrawingPadding().padding(16.dp)) {
+            Text(stringResource(R.string.picture), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = p.ink)
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.crop_hint), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = p.muted)
+            Spacer(Modifier.height(12.dp))
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).border(1.dp, p.hairline), contentAlignment = Alignment.Center) {
+                val density = LocalDensity.current
+                val boxW = with(density) { maxWidth.toPx() }
+                val boxH = with(density) { maxHeight.toPx() }
+                // the picture fitted in the box: its scale and where it starts
+                val k = min(boxW / bitmap.width, boxH / bitmap.height)
+                val shownW = bitmap.width * k; val shownH = bitmap.height * k
+                val ox = (boxW - shownW) / 2f; val oy = (boxH - shownH) / 2f
+                val grab = with(density) { 28.dp.toPx() }
+                val handle = with(density) { 12.dp.toPx() }
+                fun toPic(o: Offset) = Offset(((o.x - ox) / k).coerceIn(0f, bitmap.width.toFloat()), ((o.y - oy) / k).coerceIn(0f, bitmap.height.toFloat()))
+                Image(image, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                Canvas(Modifier.fillMaxSize().pointerInput(bitmap) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        val r = part
+                        val start = toPic(down.position)
+                        // which corner, the inside, or a new part
+                        var anchor: Offset? = null
+                        var moveFrom: Offset? = null
+                        if (r != null) {
+                            val corners = listOf(r.topLeft to r.bottomRight, Offset(r.right, r.top) to Offset(r.left, r.bottom), Offset(r.left, r.bottom) to Offset(r.right, r.top), r.bottomRight to r.topLeft)
+                            corners.firstOrNull { (c, _) -> abs(c.x * k + ox - down.position.x) < grab && abs(c.y * k + oy - down.position.y) < grab }?.let { anchor = it.second }
+                            if (anchor == null && r.contains(start)) moveFrom = start
+                        }
+                        if (anchor == null && moveFrom == null) anchor = start
+                        val base = part
+                        down.consume()
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            c.consume()
+                            val now = toPic(c.position)
+                            val from = moveFrom
+                            val a = anchor
+                            if (from != null && base != null) {
+                                val dx = (now.x - from.x).coerceIn(-base.left, bitmap.width - base.right)
+                                val dy = (now.y - from.y).coerceIn(-base.top, bitmap.height - base.bottom)
+                                part = base.translate(dx, dy)
+                            } else if (a != null) {
+                                part = Rect(min(a.x, now.x), min(a.y, now.y), max(a.x, now.x), max(a.y, now.y))
+                            }
+                            if (c.changedToUpIgnoreConsumed()) break
+                        }
+                        // a part too small to be meant is no part
+                        part?.let { if (it.width * k < grab || it.height * k < grab) part = null }
+                    }
+                }) {
+                    val r = part ?: return@Canvas
+                    val s = Rect(ox + r.left * k, oy + r.top * k, ox + r.right * k, oy + r.bottom * k)
+                    val dim = Color(0x88111111)
+                    drawRect(dim, Offset(ox, oy), Size(shownW, s.top - oy))
+                    drawRect(dim, Offset(ox, s.bottom), Size(shownW, oy + shownH - s.bottom))
+                    drawRect(dim, Offset(ox, s.top), Size(s.left - ox, s.height))
+                    drawRect(dim, Offset(s.right, s.top), Size(ox + shownW - s.right, s.height))
+                    drawRect(p.accent, s.topLeft, s.size, style = Stroke(2.dp.toPx()))
+                    listOf(s.topLeft, Offset(s.right, s.top), Offset(s.left, s.bottom), s.bottomRight).forEach {
+                        drawRect(p.accent, Offset(it.x - handle / 2, it.y - handle / 2), Size(handle, handle))
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
+                DialogButton(stringResource(R.string.cancel), onCancel)
+                DialogButton(stringResource(R.string.whole_picture), { onInsert(null) })
+                DialogButton(stringResource(R.string.insert), {
+                    onInsert(part?.let { android.graphics.Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) })
+                }, accent = true)
+            }
+        }
+    }
+}
+
+/** A picture of the note, from the phone or from Opensolr; a quiet box while it comes, or when it cannot be had now. */
+@Composable
+fun NotePic(vm: AppViewModel, id: String, modifier: Modifier) {
+    val p = LocalPalette.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, id) {
+        value = Pics.bitmap(context, vm.api, vm.prefs.indexName, id)
+    }
+    val b = bmp
+    if (b != null) {
+        Image(b, contentDescription = null, contentScale = ContentScale.Fit, alignment = Alignment.TopStart, modifier = modifier)
+    } else {
+        Box(modifier.background(p.band).border(1.dp, p.hairline))
+    }
+}

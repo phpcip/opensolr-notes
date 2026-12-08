@@ -109,4 +109,13 @@
     <string name="links_could_not_read">Impossible de lire les liens : %1$s</string>
     <string name="link_shared">Partagée par un lien</string>
     <string name="link_busy">Quelqu\'un avec le lien modifie cette note en ce moment. Vous pouvez quand même la modifier : votre enregistrement est celui qui reste.</string>
+    <string name="picture">Image</string>
+    <string name="picture_from">Ajoute une image de la galerie ou prends-en une avec l’appareil photo.</string>
+    <string name="camera">Appareil photo</string>
+    <string name="gallery">Galerie</string>
+    <string name="crop_hint">Fais glisser sur l’image pour n’en garder qu’une partie, ou insère-la entière.</string>
+    <string name="whole_picture">Image entière</string>
+    <string name="insert">Insérer</string>
+    <string name="picture_failed">Cette image n’a pas pu être lue. Essaie-en une autre.</string>
+    <string name="ok">OK</string>
 </resources>

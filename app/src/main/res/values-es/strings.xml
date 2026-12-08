@@ -109,4 +109,13 @@
     <string name="links_could_not_read">No se pudieron leer los enlaces: %1$s</string>
     <string name="link_shared">Compartida con un enlace</string>
     <string name="link_busy">Alguien con el enlace está editando esta nota ahora. Puedes editarla igualmente: tu guardado es el que queda.</string>
+    <string name="picture">Imagen</string>
+    <string name="picture_from">Añade una imagen de la galería o haz una con la cámara.</string>
+    <string name="camera">Cámara</string>
+    <string name="gallery">Galería</string>
+    <string name="crop_hint">Arrastra sobre la imagen para quedarte solo con una parte, o insértala entera.</string>
+    <string name="whole_picture">Imagen completa</string>
+    <string name="insert">Insertar</string>
+    <string name="picture_failed">No se pudo leer esta imagen. Prueba con otra.</string>
+    <string name="ok">OK</string>
 </resources>

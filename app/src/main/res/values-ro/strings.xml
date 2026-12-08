@@ -109,4 +109,13 @@
     <string name="links_could_not_read">Linkurile nu s-au putut citi: %1$s</string>
     <string name="link_shared">Partajată prin link</string>
     <string name="link_busy">Cineva cu linkul editează nota acum. Poți s-o editezi și tu: salvarea ta e cea care rămâne.</string>
+    <string name="picture">Poză</string>
+    <string name="picture_from">Adaugă o poză din galerie sau fă una cu camera.</string>
+    <string name="camera">Cameră</string>
+    <string name="gallery">Galerie</string>
+    <string name="crop_hint">Trage peste poză ca să păstrezi doar o parte din ea, sau inser-o întreagă.</string>
+    <string name="whole_picture">Toată poza</string>
+    <string name="insert">Inserează</string>
+    <string name="picture_failed">Poza nu a putut fi citită. Încearcă alta.</string>
+    <string name="ok">OK</string>
 </resources>

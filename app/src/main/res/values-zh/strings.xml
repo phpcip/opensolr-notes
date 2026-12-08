@@ -109,4 +109,13 @@
     <string name="links_could_not_read">无法读取链接：%1$s</string>
     <string name="link_shared">已通过链接分享</string>
     <string name="link_busy">有人正在通过链接编辑这条笔记。你仍然可以编辑：以你的保存为准。</string>
+    <string name="picture">图片</string>
+    <string name="picture_from">从图库添加图片，或用相机拍一张。</string>
+    <string name="camera">相机</string>
+    <string name="gallery">图库</string>
+    <string name="crop_hint">在图片上拖动可只保留其中一部分，也可以插入整张图片。</string>
+    <string name="whole_picture">整张图片</string>
+    <string name="insert">插入</string>
+    <string name="picture_failed">无法读取这张图片。请换一张试试。</string>
+    <string name="ok">确定</string>
 </resources>

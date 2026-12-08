@@ -109,4 +109,13 @@
     <string name="links_could_not_read">リンクを読み込めませんでした: %1$s</string>
     <string name="link_shared">リンクで共有中</string>
     <string name="link_busy">リンクを持つ人が今このノートを編集しています。あなたも編集できます。あなたの保存が優先されます。</string>
+    <string name="picture">画像</string>
+    <string name="picture_from">ギャラリーから画像を追加するか、カメラで撮影します。</string>
+    <string name="camera">カメラ</string>
+    <string name="gallery">ギャラリー</string>
+    <string name="crop_hint">画像の上をドラッグすると一部だけを残せます。全体をそのまま挿入することもできます。</string>
+    <string name="whole_picture">画像全体</string>
+    <string name="insert">挿入</string>
+    <string name="picture_failed">この画像を読み込めませんでした。別の画像をお試しください。</string>
+    <string name="ok">OK</string>
 </resources>

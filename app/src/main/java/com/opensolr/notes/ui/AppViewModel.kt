@@ -40,7 +40,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val prefs = AppPrefs(app)
     val db = NotesDb(app)
-    private val api = OpensolrApi(prefs)
+    val api = OpensolrApi(prefs)
     private val index = NotesIndex(app)
 
     // ---- note links: the note in a browser for anyone who has the link (read only or with editing), managed here ----
@@ -371,6 +371,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun wipe() {
         searchJob?.cancel()
         db.clearAll()
+        com.opensolr.notes.data.Pics.clear(getApplication())
         prefs.clearSession()
         prefs.clearAccountData()
         index.forget()

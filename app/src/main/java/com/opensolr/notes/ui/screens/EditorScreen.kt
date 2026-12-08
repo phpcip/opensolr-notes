@@ -56,6 +56,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.clipToBounds
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.ime
 import com.opensolr.notes.R
 import com.opensolr.notes.ui.AppViewModel
@@ -258,6 +260,44 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     }
     val context = androidx.compose.ui.platform.LocalContext.current
 
+    // A picture: picked from the gallery or taken with the camera, cropped, made 720p, kept on the phone until the sync
+    // sends it, and put in the note where the cursor is, on a line of its own
+    var picChoose by remember { mutableStateOf(false) }
+    var cropBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var picFailed by remember { mutableStateOf(false) }
+    val picScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun openForCrop(uri: android.net.Uri) {
+        picScope.launch {
+            val b = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.opensolr.notes.ui.loadForCrop(context, uri) }
+            if (b == null) picFailed = true else cropBitmap = b
+        }
+    }
+    val pickPic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let { openForCrop(it) }
+    }
+    val camFile = remember { java.io.File(context.cacheDir, "camera").apply { mkdirs() }.let { java.io.File(it, "shot.jpg") } }
+    val camUri = remember { androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", camFile) }
+    val takePic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) openForCrop(camUri)
+    }
+    fun insertPic(src: android.graphics.Bitmap, crop: android.graphics.Rect?) {
+        picScope.launch {
+            val id = com.opensolr.notes.data.Pics.newId()
+            val made = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.opensolr.notes.data.Pics.jpeg(src, crop).also { com.opensolr.notes.data.Pics.add(context, id, it.first) } }.getOrNull()
+            }
+            camFile.delete()
+            if (made == null) { picFailed = true; return@launch }
+            val t = body.text
+            val s0 = body.selection.min; val e0 = body.selection.max
+            val before = if (s0 > 0 && t[s0 - 1] != '\n') "\n" else ""
+            val after = if (e0 < t.length && t[e0] == '\n') "" else "\n"
+            val ins = before + "<img src=\"pic:" + id + "\" width=\"" + made.second + "\" height=\"" + made.third + "\">" + after
+            remember(body, coalesce = false)
+            body = Marks.balance(TextFieldValue(t.substring(0, s0) + ins + t.substring(e0), TextRange(s0 + ins.length)))
+        }
+    }
+
     // Find in the note: the pattern runs over the text as it reads; the current match is the one scrolled to
     var findQuery by remember { mutableStateOf("") }
     var findAt by remember { mutableStateOf(0) }
@@ -309,7 +349,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                     ?: com.opensolr.notes.data.NoteText.plain(body.text.substring(body.selection.min, body.selection.max))
                 linkTextAtOpen = linkText
                 linkOpen = true
-            }, wrap = wrap, onWrap = { wrap = !wrap; vm.prefs.wordWrap = wrap },
+            }, onPicture = { picChoose = true }, wrap = wrap, onWrap = { wrap = !wrap; vm.prefs.wordWrap = wrap },
             canUndo = undoCount > 0, canRedo = redoCount > 0, onUndo = { undoNow() }, onRedo = { redoNow() },
         )
         Hairline()
@@ -431,10 +471,23 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             var tapLink by remember { mutableStateOf<Pair<String, androidx.compose.ui.unit.IntOffset>?>(null) }
             LaunchedEffect(body.text) { tapLink = null }
             val all = p.accent.copy(alpha = 0.22f)
-            val transform = remember(found, findAt, all, p.accent, p.onAccent) {
-                if (found.ranges.isEmpty()) Marks.transformation else Find.transformation(found.ranges, findAt, all, p.accent, p.onAccent)
+            val dens = androidx.compose.ui.platform.LocalDensity.current
+            // a picture's line: as wide as the text box at most (less the grips' room), never larger than the picture
+            val picLayout = remember(viewportW, dens) {
+                if (viewportW <= 0) null else Marks.PicLayout((viewportW - with(dens) { 34.dp.toPx() }).coerceAtLeast(1f), dens.density, dens.fontScale)
             }
-            Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 11.dp).onSizeChanged { viewportH = it.height; viewportW = it.width }) {
+            val transform = remember(found, findAt, all, p.accent, p.onAccent, picLayout) {
+                if (found.ranges.isEmpty()) Marks.transformation(picLayout) else Find.transformation(found.ranges, findAt, all, p.accent, p.onAccent, picLayout)
+            }
+            // every picture laid out: its id and size, and the top and bottom of its line in the note
+            val picRows = remember(layout) {
+                val l = layout
+                if (l == null) emptyList() else l.layoutInput.text.getStringAnnotations(Marks.PIC, 0, l.layoutInput.text.length).map { a ->
+                    val line = l.getLineForOffset(a.start.coerceIn(0, l.layoutInput.text.length))
+                    Triple(a.item, l.getLineTop(line), l.getLineBottom(line))
+                }
+            }
+            Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(horizontal = 12.dp, vertical = 11.dp).onSizeChanged { viewportH = it.height; viewportW = it.width }) {
                 if (body.text.isEmpty()) Text(stringResource(R.string.text_hint), style = mono.copy(color = p.muted))
                 val system = androidx.compose.ui.platform.LocalClipboardManager.current
                 val clipboard = remember(system) { PlainClipboard(system) }
@@ -591,6 +644,20 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                         )
                     }
                 }
+                // the note's pictures, each over its own line (the line is as tall as the picture); a tap goes through to the text
+                picLayout?.let { pl ->
+                    picRows.forEach { (item, top, bottom) ->
+                        val parts = item.split('|')
+                        val pw = parts.getOrNull(1)?.toIntOrNull() ?: 0; val ph = parts.getOrNull(2)?.toIntOrNull() ?: 0
+                        val y = top - scroll.value
+                        val tall = bottom - top
+                        if (y + tall > 0 && y < viewportH) com.opensolr.notes.ui.NotePic(
+                            vm, parts[0],
+                            Modifier.offset { androidx.compose.ui.unit.IntOffset(-(if (wrap) 0 else hScroll.value), y.toInt()) }
+                                .size(with(dens) { pl.widthPx(pw, ph).toDp() }, with(dens) { tall.toDp() }),
+                        )
+                    }
+                }
                 if (dragLine >= 0 && dragLine + 1 < dragTops.size) {
                     val top = dragTops[dragLine] - scroll.value
                     val tall = dragTops[dragLine + 1] - dragTops[dragLine]
@@ -667,6 +734,38 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
         )
     }
     if (findHelp) FindHelpDialog { findHelp = false }
+    if (picChoose) {
+        val pal = LocalPalette.current
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { picChoose = false },
+            title = { Text(stringResource(R.string.picture)) },
+            text = { Text(stringResource(R.string.picture_from)) },
+            confirmButton = {
+                Row {
+                    DialogButton(stringResource(R.string.camera), { picChoose = false; runCatching { takePic.launch(camUri) }.onFailure { picFailed = true } })
+                    DialogButton(stringResource(R.string.gallery), {
+                        picChoose = false
+                        pickPic.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }, accent = true)
+                }
+            },
+            dismissButton = { DialogButton(stringResource(R.string.cancel), { picChoose = false }) },
+            containerColor = pal.paper, titleContentColor = pal.ink, textContentColor = pal.muted,
+        )
+    }
+    cropBitmap?.let { b ->
+        com.opensolr.notes.ui.PicCropDialog(b, onInsert = { crop -> cropBitmap = null; insertPic(b, crop) }, onCancel = { cropBitmap = null; camFile.delete() })
+    }
+    if (picFailed) {
+        val pal = LocalPalette.current
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { picFailed = false },
+            title = { Text(stringResource(R.string.picture)) },
+            text = { Text(stringResource(R.string.picture_failed)) },
+            confirmButton = { DialogButton(stringResource(R.string.ok), { picFailed = false }, accent = true) },
+            containerColor = pal.paper, titleContentColor = pal.ink, textContentColor = pal.muted,
+        )
+    }
     // the note as it is on screen now, saved or not
     if (sharing) com.opensolr.notes.ui.ShareDialog(notes = {
         listOf(com.opensolr.notes.data.Note(existing?.id ?: "", title.trim(), body.text, category, existing?.createdAt ?: System.currentTimeMillis(), System.currentTimeMillis(), false, false))
@@ -687,7 +786,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
  */
 private class PlainClipboard(private val system: androidx.compose.ui.platform.ClipboardManager) : androidx.compose.ui.platform.ClipboardManager by system {
     override fun setText(annotatedString: androidx.compose.ui.text.AnnotatedString) {
-        system.setText(androidx.compose.ui.text.AnnotatedString(Marks.render(annotatedString.text).first.text.replace('\u00A0', ' ')))
+        system.setText(androidx.compose.ui.text.AnnotatedString(Marks.render(annotatedString.text).first.text.replace('\u00A0', ' ').replace(Marks.PIC_CHAR.toString(), "[image]")))
     }
     override fun getText(): androidx.compose.ui.text.AnnotatedString? =
         system.getText()?.let { androidx.compose.ui.text.AnnotatedString(com.opensolr.notes.ui.Checklist.fromPlain(it.text)) }
@@ -707,7 +806,7 @@ private class MultiTap {
 
 /** B, I, U, the link, the checklist, then the word-wrap switch, then undo and redo. */
 @Composable
-private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: () -> Unit, wrap: Boolean, onWrap: () -> Unit, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) {
+private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: () -> Unit, onPicture: () -> Unit, wrap: Boolean, onWrap: () -> Unit, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) {
     val p = LocalPalette.current
     val view = androidx.compose.ui.platform.LocalView.current
     @Composable fun IconBox(icon: Int, enabled: Boolean, on: Boolean = false, onClick: () -> Unit) {
@@ -738,6 +837,7 @@ private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: 
             }
         }
         IconBox(R.drawable.ic_link, enabled = true, onClick = onLink)
+        IconBox(R.drawable.ic_picture, enabled = true, onClick = onPicture)
         IconBox(R.drawable.ic_checklist, enabled = true, onClick = onChecklist)
         IconBox(R.drawable.ic_wrap, enabled = true, on = wrap, onClick = onWrap)
         IconBox(R.drawable.ic_undo, enabled = canUndo, onClick = onUndo)

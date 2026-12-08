@@ -50,7 +50,15 @@ object NoteExport {
     private data class Seg(
         val text: String, val box: Boolean? = null, val b: Boolean = false, val i: Boolean = false, val u: Boolean = false,
         val s: Boolean = false, val link: String? = null, val em: Float = 1f, val mark: Boolean = false, val sub: Boolean = false, val sup: Boolean = false,
+        // a picture of the note: its id (the JPEG comes from the phone or from Opensolr)
+        val pic: String? = null,
     )
+
+    /** The JPEG of a picture of the note, from the phone or read from Opensolr; null when it cannot be had (it reads [image] then). */
+    private fun picBytes(context: Context, id: String): ByteArray? = runCatching {
+        val prefs = com.opensolr.notes.data.AppPrefs(context)
+        kotlinx.coroutines.runBlocking { com.opensolr.notes.data.Pics.bytes(context, com.opensolr.notes.net.OpensolrApi(prefs), prefs.indexName, id) }
+    }.getOrNull()
 
     /** The note's lines, each a list of stretches cut where a mark starts or ends. */
     private fun lines(shown: AnnotatedString): List<List<Seg>> {
@@ -59,6 +67,8 @@ object NoteExport {
         shown.spanStyles.forEach { cuts.add(it.start); cuts.add(it.end) }
         val urls = shown.getStringAnnotations("url", 0, text.length)
         val boxes = shown.getStringAnnotations(Marks.BOX, 0, text.length)
+        val pics = shown.getStringAnnotations(Marks.PIC, 0, text.length)
+        pics.forEach { cuts.add(it.start); cuts.add(it.end) }
         urls.forEach { cuts.add(it.start); cuts.add(it.end) }
         boxes.forEach { cuts.add(it.start); cuts.add(it.end) }
         var k = text.indexOf('\n')
@@ -73,6 +83,8 @@ object NoteExport {
             if (piece == "\n") { out.add(line); line = ArrayList(); continue }
             val box = boxes.firstOrNull { it.start <= a && it.end >= z }
             if (box != null) { line.add(Seg("", box = text[a] == Marks.BOX_ON)); continue }
+            val pic = pics.firstOrNull { it.start <= a && it.end >= z }
+            if (pic != null) { line.add(Seg("", pic = pic.item.substringBefore('|'))); continue }
             var seg = Seg(piece, link = urls.firstOrNull { it.start <= a && it.end >= z }?.item)
             shown.spanStyles.filter { it.start <= a && it.end >= z }.forEach { r ->
                 val st = r.item
@@ -100,13 +112,13 @@ object NoteExport {
     }
 
     fun txt(note: Note): ByteArray {
-        val body = Marks.render(note.text).first.text.replace('\u00A0', ' ').replace(Regex("[ \t]+\n"), "\n").trim('\n')
+        val body = Marks.render(note.text).first.text.replace('\u00A0', ' ').replace(Marks.PIC_CHAR.toString(), "[image]").replace(Regex("[ \t]+\n"), "\n").trim('\n')
         return ((if (note.title.isNotBlank()) note.title.trim() + "\n\n" else "") + body + "\n").toByteArray()
     }
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-    fun html(note: Note): ByteArray {
+    fun html(context: Context, note: Note): ByteArray {
         val sb = StringBuilder()
         sb.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>")
             .append(esc(note.shownTitle)).append("</title><style>")
@@ -115,6 +127,7 @@ object NoteExport {
             .append(".note{font-family:'JetBrains Mono','DejaVu Sans Mono','SF Mono',Menlo,Consolas,monospace;font-size:15px;line-height:1.6;white-space:pre-wrap;word-wrap:break-word}")
             .append(".note a{color:#c05520;text-decoration:underline}.note mark{background:#f5c51855}")
             .append(".note input[type=checkbox]{width:22px;height:22px;margin:0 6px 0 0;vertical-align:-5px;accent-color:#c05520}")
+            .append(".note img{display:block;max-width:100%;height:auto;margin:8px 0}")
             .append("</style></head><body>")
         if (note.title.isNotBlank()) sb.append("<h1 class=\"note-title\">").append(esc(note.title.trim())).append("</h1>")
         sb.append("<div class=\"note\">")
@@ -122,6 +135,11 @@ object NoteExport {
             if (n > 0) sb.append("<br>")
             line.forEach { s ->
                 if (s.box != null) { sb.append(if (s.box) "<input type=\"checkbox\" checked>" else "<input type=\"checkbox\">"); return@forEach }
+                if (s.pic != null) {
+                    val b = picBytes(context, s.pic)
+                    sb.append(if (b == null) "[image]" else "<img src=\"data:image/jpeg;base64," + android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP) + "\" alt=\"\">")
+                    return@forEach
+                }
                 var open = ""; var close = ""
                 fun wrap(o: String, c: String) { open += o; close = c + close }
                 if (s.link != null) wrap("<a href=\"" + esc(s.link) + "\">", "</a>")
@@ -166,6 +184,16 @@ object NoteExport {
                 if (s.box != null) {
                     sb.append(if (s.box) Marks.BOX_ON else Marks.BOX_OFF)
                     span(ForegroundColorSpan(accent), a); span(Face(faces[1]), a); span(RelativeSizeSpan(1.5f), a)
+                    return@forEach
+                }
+                if (s.pic != null) {
+                    val bmp = picBytes(context, s.pic)?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
+                    if (bmp == null) { sb.append("[image]"); return@forEach }
+                    // as wide as the text at most, never taller than most of a page
+                    val k = minOf(1f, 499f / bmp.width, 680f / bmp.height)
+                    val d = android.graphics.drawable.BitmapDrawable(context.resources, bmp).apply { setBounds(0, 0, (bmp.width * k).toInt().coerceAtLeast(1), (bmp.height * k).toInt().coerceAtLeast(1)) }
+                    sb.append(Marks.PIC_CHAR)
+                    span(android.text.style.ImageSpan(d, android.text.style.DynamicDrawableSpan.ALIGN_BOTTOM), a)
                     return@forEach
                 }
                 sb.append(s.text)
@@ -216,8 +244,9 @@ object NoteExport {
     private fun x(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     /** A Word document: a paragraph per line, runs with the note's marks, the checklist as Word checkboxes that tick. */
-    fun docx(note: Note): ByteArray {
+    fun docx(context: Context, note: Note): ByteArray {
         val links = ArrayList<String>()
+        val media = ArrayList<ByteArray>()
         val body = StringBuilder()
         if (note.title.isNotBlank()) {
             body.append("<w:p><w:pPr><w:spacing w:after=\"240\"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val=\"40\"/><w:szCs w:val=\"40\"/></w:rPr><w:t xml:space=\"preserve\">")
@@ -231,6 +260,26 @@ object NoteExport {
                         .append("<w14:checkedState w14:val=\"2612\" w14:font=\"MS Gothic\"/><w14:uncheckedState w14:val=\"2610\" w14:font=\"MS Gothic\"/></w14:checkbox></w:sdtPr>")
                         .append("<w:sdtContent><w:r><w:rPr><w:rFonts w:ascii=\"MS Gothic\" w:eastAsia=\"MS Gothic\" w:hAnsi=\"MS Gothic\" w:hint=\"eastAsia\"/><w:color w:val=\"C05520\"/><w:sz w:val=\"36\"/><w:szCs w:val=\"36\"/></w:rPr><w:t>")
                         .append(if (s.box) "☒" else "☐").append("</w:t></w:r></w:sdtContent></w:sdt>")
+                    return@forEach
+                }
+                if (s.pic != null) {
+                    val b = picBytes(context, s.pic)
+                    val o = b?.let { android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { op -> android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size, op) } }
+                    if (b == null || o == null || o.outWidth <= 0 || o.outHeight <= 0) {
+                        body.append("<w:r><w:t xml:space=\"preserve\">[image]</w:t></w:r>")
+                        return@forEach
+                    }
+                    // the text width of the page in EMU at most; a picture is never shown larger than it is
+                    val cx = minOf(6120130L, o.outWidth * 9525L)
+                    val cy = cx * o.outHeight / o.outWidth
+                    val k = media.size
+                    media.add(b)
+                    body.append("<w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"$cx\" cy=\"$cy\"/>")
+                        .append("<wp:docPr id=\"${k + 1}\" name=\"Picture ${k + 1}\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">")
+                        .append("<pic:pic><pic:nvPicPr><pic:cNvPr id=\"${k + 1}\" name=\"p$k.jpeg\"/><pic:cNvPicPr/></pic:nvPicPr>")
+                        .append("<pic:blipFill><a:blip r:embed=\"rIdP$k\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>")
+                        .append("<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"$cx\" cy=\"$cy\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>")
+                        .append("</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>")
                     return@forEach
                 }
                 val rpr = StringBuilder()
@@ -254,20 +303,26 @@ object NoteExport {
         }
         val doc = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
             "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"" +
-            " xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" mc:Ignorable=\"w14\">" +
+            " xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" mc:Ignorable=\"w14\"" +
+            " xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">" +
             "<w:body>" + body + "<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1134\" w:right=\"1134\" w:bottom=\"1134\" w:left=\"1134\" w:header=\"709\" w:footer=\"709\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>"
         val rels = links.withIndex().joinToString("") { (i, u) ->
             "<Relationship Id=\"rIdL$i\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"${x(u)}\" TargetMode=\"External\"/>"
+        } + media.indices.joinToString("") { i ->
+            "<Relationship Id=\"rIdP$i\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/p$i.jpeg\"/>"
         }
         val parts = linkedMapOf(
-            "[Content_Types].xml" to "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/></Types>",
+            "[Content_Types].xml" to "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/></Types>",
             "_rels/.rels" to "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
             "word/_rels/document.xml.rels" to "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rIdS\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>$rels</Relationships>",
             "word/styles.xml" to "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Consolas\" w:hAnsi=\"Consolas\" w:cs=\"Consolas\" w:eastAsia=\"MS Gothic\"/><w:color w:val=\"111111\"/><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"0\" w:line=\"360\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style></w:styles>",
             "word/document.xml" to doc,
         )
         val out = java.io.ByteArrayOutputStream()
-        ZipOutputStream(out).use { z -> parts.forEach { (name, xml) -> z.putNextEntry(ZipEntry(name)); z.write(xml.toByteArray()); z.closeEntry() } }
+        ZipOutputStream(out).use { z ->
+            parts.forEach { (name, xml) -> z.putNextEntry(ZipEntry(name)); z.write(xml.toByteArray()); z.closeEntry() }
+            media.forEachIndexed { i, b -> z.putNextEntry(ZipEntry("word/media/p$i.jpeg")); z.write(b); z.closeEntry() }
+        }
         return out.toByteArray()
     }
 
@@ -289,9 +344,9 @@ object NoteExport {
             val file = File(dir, name)
             file.writeBytes(when (f) {
                 Format.TXT -> txt(n)
-                Format.HTML -> html(n)
+                Format.HTML -> html(context, n)
                 Format.PDF -> pdf(context, n)
-                Format.DOCX -> docx(n)
+                Format.DOCX -> docx(context, n)
             })
             FileProvider.getUriForFile(context, context.packageName + ".files", file)
         }

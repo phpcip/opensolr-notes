@@ -1,0 +1,123 @@
+package com.opensolr.notes.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import com.opensolr.notes.net.OpensolrApi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.SecureRandom
+
+/**
+ * The pictures of the notes: <img src="pic:<id>" width="w" height="h"> in a note's text, the JPEG kept on Opensolr with
+ * the index's pictures. On the phone: pics-pending/ holds the ones not sent yet (sent before the notes, at every sync),
+ * pics/ the ones Opensolr has, read again from Opensolr when missing.
+ */
+object Pics {
+    val ID = Regex("^[a-f0-9]{32}$")
+    private val inText = Regex("""<img\b[^>]*\bsrc\s*=\s*["']pic:([a-f0-9]{32})["']""", RegexOption.IGNORE_CASE)
+    private val sendLock = Mutex()
+    private val cache = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
+
+    fun idsIn(text: String): List<String> = inText.findAll(text).map { it.groupValues[1] }.distinct().toList()
+
+    fun newId(): String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    private fun kept(c: Context) = File(c.filesDir, "pics").apply { mkdirs() }
+    private fun pending(c: Context) = File(c.filesDir, "pics-pending").apply { mkdirs() }
+
+    fun file(c: Context, id: String): File? = listOf(File(kept(c), "$id.jpg"), File(pending(c), "$id.jpg")).firstOrNull { it.isFile }
+
+    /** The part of [src] kept, at most 1280 x 720 (720 x 1280 standing), as JPEG; its width and height. */
+    fun jpeg(src: Bitmap, crop: android.graphics.Rect?): Triple<ByteArray, Int, Int> {
+        val r = crop ?: android.graphics.Rect(0, 0, src.width, src.height)
+        val sw = r.width().coerceAtLeast(1); val sh = r.height().coerceAtLeast(1)
+        val k = minOf(1f, (if (sw >= sh) 1280f else 720f) / sw, (if (sw >= sh) 720f else 1280f) / sh)
+        val w = (sw * k).toInt().coerceAtLeast(1); val h = (sh * k).toInt().coerceAtLeast(1)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        canvas.drawBitmap(src, r, android.graphics.Rect(0, 0, w, h), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        val bytes = ByteArrayOutputStream().use { o -> out.compress(Bitmap.CompressFormat.JPEG, 85, o); o.toByteArray() }
+        out.recycle()
+        return Triple(bytes, w, h)
+    }
+
+    /** A new picture, kept on the phone until the next sync sends it. */
+    fun add(c: Context, id: String, jpeg: ByteArray) {
+        val f = File(pending(c), "$id.jpg")
+        val tmp = File(pending(c), ".$id.tmp")
+        tmp.writeBytes(jpeg)
+        tmp.renameTo(f)
+    }
+
+    /** Every picture not sent yet, sent; null when all went, else what failed (the notes then wait with them). */
+    suspend fun send(c: Context, api: OpensolrApi, index: String): String? = sendLock.withLock {
+        val files = pending(c).listFiles { f -> f.isFile && f.name.endsWith(".jpg") }.orEmpty()
+        for (f in files) {
+            val id = f.name.removeSuffix(".jpg")
+            if (!ID.matches(id)) { f.delete(); continue }
+            try {
+                api.notesPicUpload(index, id, f.readBytes())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@withLock e.message ?: e.javaClass.simpleName
+            }
+            val to = File(kept(c), f.name)
+            if (!f.renameTo(to)) { f.copyTo(to, overwrite = true); f.delete() }
+        }
+        null
+    }
+
+    /** The picture to show: from memory, from the phone, or read from Opensolr once; null when it cannot be had now. */
+    suspend fun bitmap(c: Context, api: OpensolrApi, index: String, id: String): ImageBitmap? = withContext(Dispatchers.IO) {
+        cache.get(id)?.let { return@withContext it }
+        var f = file(c, id)
+        if (f == null && index.isNotEmpty()) {
+            val bytes = runCatching { api.notesPic(index, id) }.getOrNull() ?: return@withContext null
+            f = File(kept(c), "$id.jpg")
+            val tmp = File(kept(c), ".$id.tmp")
+            tmp.writeBytes(bytes)
+            tmp.renameTo(f)
+        }
+        val b = f?.let { BitmapFactory.decodeFile(it.path) }?.asImageBitmap() ?: return@withContext null
+        cache.put(id, b)
+        b
+    }
+
+    /** The JPEG of a picture: from the phone, or read from Opensolr and kept; null when it cannot be had now. */
+    suspend fun bytes(c: Context, api: OpensolrApi, index: String, id: String): ByteArray? = withContext(Dispatchers.IO) {
+        file(c, id)?.let { return@withContext runCatching { it.readBytes() }.getOrNull() }
+        if (index.isEmpty()) return@withContext null
+        val b = runCatching { api.notesPic(index, id) }.getOrNull() ?: return@withContext null
+        val f = File(kept(c), "$id.jpg")
+        val tmp = File(kept(c), ".$id.tmp")
+        tmp.writeBytes(b)
+        tmp.renameTo(f)
+        b
+    }
+
+    /** The pictures no note on this phone shows any more, removed from it (the pending ones stay until they are sent). */
+    fun prune(c: Context, shown: Set<String>) {
+        kept(c).listFiles().orEmpty().forEach { f ->
+            val id = f.name.removeSuffix(".jpg")
+            if (f.name.startsWith(".") || (ID.matches(id) && id !in shown)) { f.delete(); cache.remove(id) }
+        }
+    }
+
+    /** Signed out: every picture on the phone goes with the notes. */
+    fun clear(c: Context) {
+        kept(c).deleteRecursively(); pending(c).deleteRecursively(); cache.evictAll()
+    }
+}

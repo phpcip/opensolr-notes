@@ -2,6 +2,9 @@ package com.opensolr.notes.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -26,14 +29,28 @@ object Marks {
     const val BOX = "box"
     const val BOX_OFF = '\u2610'
     const val BOX_ON = '\u2611'
+    /** A picture of the note on screen: one character with the "pic" annotation (id|width|height), the picture drawn over its line. */
+    const val PIC = "pic"
+    const val PIC_CHAR = '\uFFFC'
+    private val picSrc = Regex("""\bsrc\s*=\s*["']pic:([a-f0-9]{32})["']""", RegexOption.IGNORE_CASE)
+    private fun intAttr(attrs: String, name: String): Int =
+        Regex("""\b$name\s*=\s*["']?(\d{1,4})""", RegexOption.IGNORE_CASE).find(attrs)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+
+    /** How tall a picture's line is in the editor: as wide as the text at most, never larger than the picture itself. */
+    data class PicLayout(val maxWidthPx: Float, val density: Float, val fontScale: Float) {
+        fun widthPx(w: Int, h: Int): Float = if (w > 0 && h > 0) minOf(maxWidthPx, w * density) else maxWidthPx
+        fun heightPx(w: Int, h: Int): Float = if (w > 0 && h > 0) widthPx(w, h) * h / w else maxWidthPx * 0.75f
+    }
 
     /** The text without tags, styled where they were (links carry a "url" annotation), plus the offset mapping. */
-    fun render(text: String): Pair<AnnotatedString, IntArray> {
+    fun render(text: String, picLayout: PicLayout? = null): Pair<AnnotatedString, IntArray> {
         val out = StringBuilder()
         val spans = ArrayList<AnnotatedString.Range<SpanStyle>>()
         val links = ArrayList<AnnotatedString.Range<String>>()
         // each checklist box: its character on screen, the offset of its tag in the text
         val boxes = ArrayList<AnnotatedString.Range<String>>()
+        // each picture of the note: its character on screen, "id|width|height"
+        val pics = ArrayList<AnnotatedString.Range<String>>()
         // for every original offset 0..text.length, the offset in the rendered text
         val map = IntArray(text.length + 1)
         val open = ArrayList<Triple<String, Int, String>>()
@@ -69,7 +86,14 @@ object Marks {
                     when (tag) {
                         "br" -> out.append('\n')
                         "hr" -> { breakLine(); out.append("―".repeat(12)).append('\n') }
-                        "img" -> out.append("[image]")
+                        "img" -> {
+                            val pm = picSrc.find(m.groupValues[3])
+                            if (pm != null) {
+                                val a = m.groupValues[3]
+                                pics.add(AnnotatedString.Range(pm.groupValues[1] + "|" + intAttr(a, "width") + "|" + intAttr(a, "height"), out.length, out.length + 1))
+                                out.append(PIC_CHAR)
+                            } else out.append("[image]")
+                        }
                         "input" -> NoteText.checkbox(m.groupValues[3])?.let { on ->
                             boxes.add(AnnotatedString.Range(start.toString(), out.length, out.length + 1))
                             out.append(if (on) BOX_ON else BOX_OFF)
@@ -114,10 +138,21 @@ object Marks {
             b.addStyle(SpanStyle(color = linkColor, fontWeight = FontWeight.Bold, fontSize = 1.5.em), it.start, it.end)
             b.addStringAnnotation(BOX, it.item, it.start, it.end)
         }
+        pics.forEach {
+            b.addStyle(SpanStyle(color = Color.Transparent), it.start, it.end)
+            b.addStringAnnotation(PIC, it.item, it.start, it.end)
+            if (picLayout != null) {
+                val parts = it.item.split('|')
+                val hPx = picLayout.heightPx(parts.getOrNull(1)?.toIntOrNull() ?: 0, parts.getOrNull(2)?.toIntOrNull() ?: 0)
+                b.addStyle(ParagraphStyle(lineHeight = (hPx / (picLayout.density * picLayout.fontScale)).sp, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)), it.start, it.end)
+            }
+        }
         return b.toAnnotatedString() to map
     }
 
-    fun plainStyled(text: String): AnnotatedString = render(text).first
+    fun plainStyled(text: String): AnnotatedString = render(text).first.let { a ->
+        if (a.text.indexOf(PIC_CHAR) < 0) a else AnnotatedString(a.text.replace(PIC_CHAR, ' '), a.spanStyles, a.paragraphStyles)
+    }
 
     private val autoUrl = Regex("(?<![\\w@/.-])(?:https?://|www\\.)[^\\s<>\"'\u2018-\u201F\u2610\u2611]+", RegexOption.IGNORE_CASE)
 
@@ -282,8 +317,10 @@ object Marks {
     }
 
     /** The editor's view of the text: tags hidden, their style applied, cursor positions mapped both ways. */
-    val transformation = VisualTransformation { original ->
-        val (rendered, map) = render(original.text)
+    val transformation = transformation(null)
+
+    fun transformation(pics: PicLayout?) = VisualTransformation { original ->
+        val (rendered, map) = render(original.text, pics)
         TransformedText(rendered, object : OffsetMapping {
             override fun originalToTransformed(offset: Int): Int = map[offset.coerceIn(0, map.size - 1)]
             override fun transformedToOriginal(offset: Int): Int = toOriginal(map, offset)

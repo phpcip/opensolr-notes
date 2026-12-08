@@ -132,4 +132,13 @@
     <string name="links_could_not_read">Could not read the links: %1$s</string>
     <string name="link_shared">Shared with a link</string>
     <string name="link_busy">Someone with a link is editing this note now. You can still edit it: your save is the one that stays.</string>
+    <string name="picture">Picture</string>
+    <string name="picture_from">Add a picture from the gallery or take one with the camera.</string>
+    <string name="camera">Camera</string>
+    <string name="gallery">Gallery</string>
+    <string name="crop_hint">Drag over the picture to keep only a part of it, or insert it whole.</string>
+    <string name="whole_picture">Whole picture</string>
+    <string name="insert">Insert</string>
+    <string name="picture_failed">This picture could not be read. Try another one.</string>
+    <string name="ok">OK</string>
 </resources>

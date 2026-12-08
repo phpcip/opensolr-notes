@@ -109,4 +109,13 @@
     <string name="links_could_not_read">Die Links konnten nicht gelesen werden: %1$s</string>
     <string name="link_shared">Per Link geteilt</string>
     <string name="link_busy">Jemand mit dem Link bearbeitet diese Notiz gerade. Du kannst sie trotzdem bearbeiten: deine Speicherung bleibt.</string>
+    <string name="picture">Bild</string>
+    <string name="picture_from">Füge ein Bild aus der Galerie hinzu oder nimm eines mit der Kamera auf.</string>
+    <string name="camera">Kamera</string>
+    <string name="gallery">Galerie</string>
+    <string name="crop_hint">Ziehe über das Bild, um nur einen Teil davon zu behalten, oder füge es ganz ein.</string>
+    <string name="whole_picture">Ganzes Bild</string>
+    <string name="insert">Einfügen</string>
+    <string name="picture_failed">Dieses Bild konnte nicht gelesen werden. Versuche ein anderes.</string>
+    <string name="ok">OK</string>
 </resources>
