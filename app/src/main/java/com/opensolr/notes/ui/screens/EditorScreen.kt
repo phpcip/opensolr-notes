@@ -736,20 +736,34 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     if (findHelp) FindHelpDialog { findHelp = false }
     if (picChoose) {
         val pal = LocalPalette.current
+        // where the picture comes from: one full-width button each, Cancel alone at the bottom
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { picChoose = false },
             title = { Text(stringResource(R.string.picture)) },
-            text = { Text(stringResource(R.string.picture_from)) },
-            confirmButton = {
-                Row {
-                    DialogButton(stringResource(R.string.camera), { picChoose = false; runCatching { takePic.launch(camUri) }.onFailure { picFailed = true } })
-                    DialogButton(stringResource(R.string.gallery), {
-                        picChoose = false
-                        pickPic.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }, accent = true)
+            text = {
+                Column {
+                    Text(stringResource(R.string.picture_from), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = pal.muted)
+                    Spacer(Modifier.height(16.dp))
+                    com.opensolr.notes.ui.Dock(Modifier.fillMaxWidth(), fill = true) {
+                        listOf(
+                            stringResource(R.string.gallery) to {
+                                picChoose = false
+                                pickPic.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                            stringResource(R.string.camera) to { picChoose = false; runCatching { takePic.launch(camUri) }.onFailure { picFailed = true } },
+                        ).forEach { (label, go) ->
+                            val press = com.opensolr.notes.ui.rememberPress()
+                            Box(
+                                Modifier.heightIn(min = 48.dp).tile(press) { com.opensolr.notes.ui.Haptics.tap(view); go() },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = press.tint(pal.ink))
+                            }
+                        }
+                    }
                 }
             },
-            dismissButton = { DialogButton(stringResource(R.string.cancel), { picChoose = false }) },
+            confirmButton = { DialogButton(stringResource(R.string.cancel), { picChoose = false }) },
             containerColor = pal.paper, titleContentColor = pal.ink, textContentColor = pal.muted,
         )
     }
