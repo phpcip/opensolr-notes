@@ -22,8 +22,8 @@ android {
         applicationId = "com.opensolr.notes"
         minSdk = 26
         targetSdk = 36
-        versionCode = 26
-        versionName = "1.3.4"
+        versionCode = 27
+        versionName = "1.4.0"
     }
 
     flavorDimensions += "store"
