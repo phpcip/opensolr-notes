@@ -293,11 +293,13 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             if (made == null) { picFailed = true; return@launch }
             val t = body.text
             val s0 = body.selection.min; val e0 = body.selection.max
-            // right after a picture made smaller, the new one goes next to it, in the same line
-            val besideSmall = Regex("""<img\b[^>]*\bdata-size\s*=\s*["']?\d+["']?[^>]*>\s*$""", RegexOption.IGNORE_CASE).containsMatchIn(t.substring(0, s0))
-            val before = if (s0 > 0 && t[s0 - 1] != '\n' && !besideSmall) "\n" else ""
+            // right after a picture made smaller, the new one goes next to it, in its row, at the same size;
+            // anywhere else it comes at its full size, on a row of its own
+            val prev = Regex("""<img\b[^>]*\bdata-size\s*=\s*["']?(\d+)["']?[^>]*>[ \t]*$""", RegexOption.IGNORE_CASE).find(t.substring(0, s0))
+            val size = prev?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 10..99 }
+            val before = if (size == null && s0 > 0 && t[s0 - 1] != '\n') "\n" else ""
             val after = if (e0 < t.length && t[e0] == '\n') "" else "\n"
-            val tag = "<img src=\"pic:" + id + "\" width=\"" + made.second + "\" height=\"" + made.third + "\">"
+            val tag = "<img src=\"pic:" + id + "\" width=\"" + made.second + "\" height=\"" + made.third + "\"" + (if (size != null) " data-size=\"$size\"" else "") + ">"
             val ins = before + tag + after
             remember(body, coalesce = false)
             // the cursor right after the picture, in its row: another picture put there goes next to it

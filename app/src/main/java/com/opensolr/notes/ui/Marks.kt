@@ -182,7 +182,8 @@ object Marks {
             pics.forEach {
                 val (w, h, sz) = parts(it)
                 // a picture made smaller keeps a gap after it, so the next one never touches it
-                val room = picLayout.widthPx(w, h, sz) + (if (sz in 10..99) PIC_GAP_DP * picLayout.density else 0f)
+                // never as wide as the line itself: a run that does not fit would be broken over several lines
+                val room = minOf(picLayout.widthPx(w, h, sz) + (if (sz in 10..99) PIC_GAP_DP * picLayout.density else 0f), picLayout.maxWidthPx - 4f * picLayout.density)
                 b.addStyle(SpanStyle(fontFamily = com.opensolr.notes.ui.theme.NoteMono, fontWeight = FontWeight.Normal, fontStyle = FontStyle.Normal, fontSize = (room / PIC_SPAN / picLayout.advance / unit).sp), it.start, it.end)
             }
             var i = 0
