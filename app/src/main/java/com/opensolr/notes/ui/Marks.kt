@@ -62,7 +62,7 @@ object Marks {
     }
 
     /** The text without tags, styled where they were (links carry a "url" annotation), plus the offset mapping. */
-    fun render(text: String, picLayout: PicLayout? = null): Pair<AnnotatedString, IntArray> {
+    fun render(text: String, picLayout: PicLayout? = null, spaced: Boolean = false): Pair<AnnotatedString, IntArray> {
         val out = StringBuilder()
         val spans = ArrayList<AnnotatedString.Range<SpanStyle>>()
         val links = ArrayList<AnnotatedString.Range<String>>()
@@ -196,6 +196,20 @@ object Marks {
                 val end = if (pics[j].end < shownText.length && rowEnds.get(pics[j].end)) pics[j].end + 1 else pics[j].end
                 b.addStyle(ParagraphStyle(lineHeight = (tall / unit).sp, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Top, LineHeightStyle.Trim.None)), pics[i].start, end)
                 i = j + 1
+            }
+        }
+        // in the editor a checklist line stands taller than the text around it, with room between its box and its words
+        if (spaced) {
+            var last = -1
+            boxes.forEach {
+                if (it.end < shownText.length && shownText[it.end] == ' ') b.addStyle(SpanStyle(fontSize = 2.em), it.end, it.end + 1)
+                val ls = maxOf(shownText.lastIndexOf('\n', it.start - 1) + 1, rowEnds.previousSetBit(it.start - 1) + 1)
+                if (ls == last) return@forEach
+                last = ls
+                val nl = shownText.indexOf('\n', it.start)
+                val le = if (nl < 0) shownText.length else nl + 1
+                if ((ls until le).any { k -> shownText[k] == PIC_CHAR }) return@forEach
+                b.addStyle(ParagraphStyle(lineHeight = 2.4.em, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)), ls, le)
             }
         }
         return b.toAnnotatedString() to map
@@ -373,7 +387,7 @@ object Marks {
     val transformation = transformation(null)
 
     fun transformation(pics: PicLayout?) = VisualTransformation { original ->
-        val (rendered, map) = render(original.text, pics)
+        val (rendered, map) = render(original.text, pics, spaced = true)
         TransformedText(rendered, object : OffsetMapping {
             override fun originalToTransformed(offset: Int): Int = map[offset.coerceIn(0, map.size - 1)]
             override fun transformedToOriginal(offset: Int): Int = toOriginal(map, offset)
