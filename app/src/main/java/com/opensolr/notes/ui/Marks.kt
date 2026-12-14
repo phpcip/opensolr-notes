@@ -66,7 +66,7 @@ object Marks {
     }
 
     /** The text without tags, styled where they were (links carry a "url" annotation), plus the offset mapping. */
-    fun render(text: String, picLayout: PicLayout? = null, spaced: Boolean = false): Pair<AnnotatedString, IntArray> {
+    fun render(text: String, picLayout: PicLayout? = null, spaced: Boolean = false, done: Color = Color.Unspecified): Pair<AnnotatedString, IntArray> {
         val out = StringBuilder()
         val spans = ArrayList<AnnotatedString.Range<SpanStyle>>()
         val links = ArrayList<AnnotatedString.Range<String>>()
@@ -213,7 +213,8 @@ object Marks {
         spans.forEach { b.addStyle(it.item, it.start, it.end) }
         links.forEach { b.addStringAnnotation("url", it.item, it.start, it.end) }
         boxes.forEach {
-            b.addStyle(SpanStyle(color = linkColor, fontWeight = FontWeight.Bold, fontSize = 1.5.em), it.start, it.end)
+            // in the editor the box is drawn over its character (EditorScreen), which only holds its place
+            b.addStyle(SpanStyle(color = if (spaced) Color.Transparent else linkColor, fontWeight = FontWeight.Bold, fontSize = 1.5.em), it.start, it.end)
             b.addStringAnnotation(BOX, it.item, it.start, it.end)
         }
         pics.forEach {
@@ -247,6 +248,12 @@ object Marks {
         // in the editor: room between a box and its words, and the gap lines before the checklist lines
         if (spaced) {
             boxes.forEach { if (it.end < shownText.length && shownText[it.end] == ' ') b.addStyle(SpanStyle(fontSize = 2.em), it.end, it.end + 1) }
+            // a ticked item reads as done: its words faded and struck through, up to the end of its line
+            boxes.forEach {
+                if (shownText[it.start] != BOX_ON) return@forEach
+                val e = shownText.indexOf('\n', it.end).let { n -> if (n < 0) shownText.length else n }
+                if (e > it.end + 1) b.addStyle(SpanStyle(color = done, textDecoration = TextDecoration.LineThrough), it.end + 1, e)
+            }
             for (q in gapAt) {
                 b.addStyle(SpanStyle(fontSize = CHECK_GAP.em), q, q + 1)
                 b.addStyle(ParagraphStyle(lineHeight = CHECK_GAP.em, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)), q, q + 1)
@@ -426,8 +433,8 @@ object Marks {
     /** The editor's view of the text: tags hidden, their style applied, cursor positions mapped both ways. */
     val transformation = transformation(null)
 
-    fun transformation(pics: PicLayout?) = VisualTransformation { original ->
-        val (rendered, map) = render(original.text, pics, spaced = true)
+    fun transformation(pics: PicLayout?, done: Color = Color.Unspecified) = VisualTransformation { original ->
+        val (rendered, map) = render(original.text, pics, spaced = true, done = done)
         TransformedText(rendered, object : OffsetMapping {
             override fun originalToTransformed(offset: Int): Int = map[offset.coerceIn(0, map.size - 1)]
             override fun transformedToOriginal(offset: Int): Int = toOriginal(map, offset)
