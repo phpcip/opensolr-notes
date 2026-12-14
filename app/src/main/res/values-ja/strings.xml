@@ -118,4 +118,16 @@
     <string name="insert">選択範囲を挿入</string>
     <string name="picture_failed">この画像を読み込めませんでした。別の画像をお試しください。</string>
     <string name="ok">OK</string>
+    <string name="text_save">保存</string>
+    <string name="text_save_notes">Opensolr Notes に保存</string>
+    <string name="text_saved">保存しました</string>
+    <string name="text_saved_notes">Opensolr Notes に保存しました</string>
+    <string name="text_not_text">このファイルはテキストではありません。</string>
+    <string name="text_too_large">このファイルは %1$d MB を超えています。</string>
+    <string name="text_cannot_open">ファイルを開けませんでした</string>
+    <string name="text_save_failed">ファイルを保存できませんでした</string>
+    <string name="text_sign_in">先に Opensolr Notes にサインインしてください。</string>
+    <string name="text_unsaved_title">変更を保存しますか？</string>
+    <string name="text_unsaved_body">%1$s に保存されていない変更があります。</string>
+    <string name="text_dont_save">保存しない</string>
 </resources>

@@ -368,7 +368,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     var findFocused by remember { mutableStateOf(false) }
     var findHelp by remember { mutableStateOf(false) }
     var findJump by remember { mutableStateOf(0) }
-    val shown = remember(body.text) { Marks.render(body.text).first.text }
+    val shown = remember(body.text) { Marks.render(body.text, spaced = true).first.text }
     val found = remember(shown, findQuery) { Find.run(shown, findQuery) }
     fun findGo(i: Int) {
         val n = found.ranges.size
@@ -378,7 +378,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     }
     // a new pattern starts at the first match from the cursor on; an edit keeps the current match in range
     LaunchedEffect(findQuery) {
-        val (_, map) = Marks.render(body.text)
+        val (_, map) = Marks.render(body.text, spaced = true)
         val cursor = map[body.selection.start.coerceIn(0, map.size - 1)]
         val i = found.ranges.indexOfFirst { it.first >= cursor }
         findAt = if (i >= 0) i else 0
@@ -453,7 +453,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 val text = body.text
                 val starts = com.opensolr.notes.ui.Checklist.lineStarts(text)
                 val from = starts.indexOfLast { it <= tagAt }
-                val (_, map) = Marks.render(text)
+                val (_, map) = Marks.render(text, spaced = true)
                 val max = l.layoutInput.text.length
                 val tops = FloatArray(starts.size + 1)
                 for (i in starts.indices) tops[i] = l.getLineTop(l.getLineForOffset(map[starts[i]].coerceIn(0, max)))
@@ -510,7 +510,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 // while the find box is being typed in, the view follows the match, not the cursor
                 if (findFocused) return@LaunchedEffect
                 if (viewportH <= 0 || l.lineCount == 0) return@LaunchedEffect
-                val (_, map) = Marks.render(body.text)
+                val (_, map) = Marks.render(body.text, spaced = true)
                 val at = map[body.selection.end.coerceIn(0, map.size - 1)].coerceIn(0, l.layoutInput.text.length)
                 val line = l.getLineForOffset(at)
                 var top = l.getLineTop(line); val bottom = l.getLineBottom(line)
@@ -558,7 +558,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             }
             // the selection on screen, to tint the pictures inside it
             val picSel = remember(body.text, body.selection) {
-                val (_, map) = Marks.render(body.text)
+                val (_, map) = Marks.render(body.text, spaced = true)
                 map[body.selection.min.coerceIn(0, map.size - 1)] to map[body.selection.max.coerceIn(0, map.size - 1)]
             }
             val picAt = remember(layout) {
@@ -599,7 +599,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             val cursorRect = remember(layout, body.selection) {
                 val l = layout
                 if (l == null || !body.selection.collapsed) null else {
-                    val (_, map) = Marks.render(body.text)
+                    val (_, map) = Marks.render(body.text, spaced = true)
                     val at = map[body.selection.start.coerceIn(0, map.size - 1)].coerceIn(0, l.layoutInput.text.length)
                     val line = l.getLineForOffset(at)
                     val ls = l.getLineStart(line); val le = l.getLineEnd(line)
@@ -687,7 +687,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                         val right = last.x + pl.widthPx(pp.getOrNull(1)?.toIntOrNull() ?: 0, pp.getOrNull(2)?.toIntOrNull() ?: 0, pp.getOrNull(3)?.toIntOrNull() ?: 0)
                         if (x <= right) return@awaitEachGesture
                         val ann = l.layoutInput.text.getStringAnnotations(Marks.PIC, 0, l.layoutInput.text.length).firstOrNull { it.item == last.item } ?: return@awaitEachGesture
-                        val (_, map) = Marks.render(body.text)
+                        val (_, map) = Marks.render(body.text, spaced = true)
                         // right after the picture's tag in the note: its start is the offset that maps to its first block
                         var tagAt = -1
                         for (k in map.indices) if (map[k] == ann.start && body.text.startsWith("<img", k, ignoreCase = true)) { tagAt = k; break }
@@ -807,7 +807,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                                     return@awaitEachGesture
                                 }
                                 val l = layout ?: return@awaitEachGesture
-                                val (shown, map) = Marks.render(body.text)
+                                val (shown, map) = Marks.render(body.text, spaced = true)
                                 val at = l.getOffsetForPosition(down.position).coerceIn(0, shown.length)
                                 val word = l.getWordBoundary(at)
                                 // the paragraph: the text between the surrounding line breaks

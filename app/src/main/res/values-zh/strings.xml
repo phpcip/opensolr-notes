@@ -118,4 +118,16 @@
     <string name="insert">插入所选部分</string>
     <string name="picture_failed">无法读取这张图片。请换一张试试。</string>
     <string name="ok">确定</string>
+    <string name="text_save">保存</string>
+    <string name="text_save_notes">保存到 Opensolr Notes</string>
+    <string name="text_saved">已保存</string>
+    <string name="text_saved_notes">已保存到 Opensolr Notes</string>
+    <string name="text_not_text">此文件不是文本。</string>
+    <string name="text_too_large">此文件大于 %1$d MB。</string>
+    <string name="text_cannot_open">无法打开文件</string>
+    <string name="text_save_failed">无法保存文件</string>
+    <string name="text_sign_in">请先登录 Opensolr Notes。</string>
+    <string name="text_unsaved_title">保存更改？</string>
+    <string name="text_unsaved_body">%1$s 有未保存的更改。</string>
+    <string name="text_dont_save">不保存</string>
 </resources>

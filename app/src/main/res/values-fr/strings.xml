@@ -118,4 +118,16 @@
     <string name="insert">Insérer la sélection</string>
     <string name="picture_failed">Cette image n’a pas pu être lue. Essaie-en une autre.</string>
     <string name="ok">OK</string>
+    <string name="text_save">Enregistrer</string>
+    <string name="text_save_notes">Enregistrer dans Opensolr Notes</string>
+    <string name="text_saved">Enregistré</string>
+    <string name="text_saved_notes">Enregistré dans Opensolr Notes</string>
+    <string name="text_not_text">Ce fichier n\'est pas du texte.</string>
+    <string name="text_too_large">Ce fichier dépasse %1$d Mo.</string>
+    <string name="text_cannot_open">Impossible d\'ouvrir le fichier</string>
+    <string name="text_save_failed">Impossible d\'enregistrer le fichier</string>
+    <string name="text_sign_in">Connectez-vous d\'abord à Opensolr Notes.</string>
+    <string name="text_unsaved_title">Enregistrer les modifications ?</string>
+    <string name="text_unsaved_body">%1$s a des modifications non enregistrées.</string>
+    <string name="text_dont_save">Ne pas enregistrer</string>
 </resources>

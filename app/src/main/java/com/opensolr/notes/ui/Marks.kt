@@ -32,6 +32,10 @@ object Marks {
     /** A picture of the note on screen: one character with the "pic" annotation (id|width|height), the picture drawn over its line. */
     const val PIC = "pic"
     const val PIC_CHAR = '\u2588'
+    /** The height of the line break before a checklist line in the editor (the room between two items), in the text's size. */
+    private const val CHECK_GAP = 0.4
+    /** Ends the line before a checklist item in the editor: nothing on screen, it keeps the cursor on that line. */
+    private const val LINE_END = '\u200B'
     /** The gap after a picture made smaller, in dp: pictures side by side never touch. */
     const val PIC_GAP_DP = 10f
     /** A picture holds its place with this many blocks (Android caps one character's width, so one is not enough). */
@@ -80,7 +84,7 @@ object Marks {
         // the line break right after a picture is not drawn: the picture's own paragraph already ends the line, and a
         // break there would be a second line as tall as the picture
         var afterPic = false
-        val rowEnds = java.util.BitSet()
+        var rowEnds = java.util.BitSet()
         while (true) {
             val next = m?.range?.first ?: text.length
             while (i < next) {
@@ -155,13 +159,55 @@ object Marks {
             if (t == "a" && href.isNotEmpty()) links.add(AnnotatedString.Range(href, s, out.length))
         }
         // an address typed as text reads as a link too (only on screen: the note keeps it as it was written)
-        val shownText = out.toString()
+        var shownText = out.toString()
         for (u in autoUrl.findAll(shownText)) {
             val url = trimUrl(u.value)
             val s = u.range.first; val e = s + url.length
             if (url.isEmpty() || links.any { it.start < e && s < it.end }) continue
             spans.add(AnnotatedString.Range(styleOf("a")!!, s, e))
             links.add(AnnotatedString.Range(if (url.startsWith("www.", true)) "https://$url" else url, s, e))
+        }
+        // In the editor the room is between the checklist items, while the lines of one item stay as close as any other
+        // lines: the line break before an item becomes a short paragraph of its own. An invisible character before that
+        // break ends the line above, so the cursor at the end of that line stays on it.
+        val gapAt = ArrayList<Int>()
+        if (spaced && boxes.isNotEmpty()) {
+            val starts = java.util.TreeSet<Int>()
+            for (bx in boxes) starts.add(maxOf(shownText.lastIndexOf('\n', bx.start - 1) + 1, rowEnds.previousSetBit(bx.start - 1) + 1))
+            val g = ArrayList<Int>()
+            for (ls in starts) {
+                if (ls == 0 || shownText[ls - 1] != '\n') continue
+                val prev = shownText.lastIndexOf('\n', ls - 2) + 1
+                val nl = shownText.indexOf('\n', ls).let { if (it < 0) shownText.length else it }
+                if ((prev until nl).any { shownText[it] == PIC_CHAR }) continue
+                g.add(ls - 1)
+            }
+            if (g.isNotEmpty()) {
+                val at = g.toIntArray()
+                // a position after a line break that becomes a gap moves by one; the end of the line above stays where it is
+                fun moved(p: Int): Int {
+                    var lo = 0; var hi = at.size
+                    while (lo < hi) { val mid = (lo + hi) ushr 1; if (at[mid] < p) lo = mid + 1 else hi = mid }
+                    return p + lo
+                }
+                fun <T> moved(r: AnnotatedString.Range<T>) = AnnotatedString.Range(r.item, moved(r.start), moved(r.end))
+                val sb = StringBuilder(shownText.length + at.size)
+                var from = 0
+                for (q in at) { sb.append(shownText, from, q).append(LINE_END); from = q }
+                sb.append(shownText, from, shownText.length)
+                shownText = sb.toString()
+                for (k in map.indices) map[k] = moved(map[k])
+                for (k in spans.indices) spans[k] = moved(spans[k])
+                for (k in links.indices) links[k] = moved(links[k])
+                for (k in boxes.indices) boxes[k] = moved(boxes[k])
+                for (k in pics.indices) pics[k] = moved(pics[k])
+                val ends = java.util.BitSet()
+                var e = rowEnds.nextSetBit(0)
+                while (e >= 0) { ends.set(moved(e)); e = rowEnds.nextSetBit(e + 1) }
+                rowEnds = ends
+                // the line break itself, one past the invisible character before it
+                at.forEachIndexed { i, q -> gapAt.add(q + i + 1) }
+            }
         }
         val b = AnnotatedString.Builder(shownText)
         spans.forEach { b.addStyle(it.item, it.start, it.end) }
@@ -198,18 +244,12 @@ object Marks {
                 i = j + 1
             }
         }
-        // in the editor a checklist line stands taller than the text around it, with room between its box and its words
+        // in the editor: room between a box and its words, and the gap lines before the checklist lines
         if (spaced) {
-            var last = -1
-            boxes.forEach {
-                if (it.end < shownText.length && shownText[it.end] == ' ') b.addStyle(SpanStyle(fontSize = 2.em), it.end, it.end + 1)
-                val ls = maxOf(shownText.lastIndexOf('\n', it.start - 1) + 1, rowEnds.previousSetBit(it.start - 1) + 1)
-                if (ls == last) return@forEach
-                last = ls
-                val nl = shownText.indexOf('\n', it.start)
-                val le = if (nl < 0) shownText.length else nl + 1
-                if ((ls until le).any { k -> shownText[k] == PIC_CHAR }) return@forEach
-                b.addStyle(ParagraphStyle(lineHeight = 2.4.em, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)), ls, le)
+            boxes.forEach { if (it.end < shownText.length && shownText[it.end] == ' ') b.addStyle(SpanStyle(fontSize = 2.em), it.end, it.end + 1) }
+            for (q in gapAt) {
+                b.addStyle(SpanStyle(fontSize = CHECK_GAP.em), q, q + 1)
+                b.addStyle(ParagraphStyle(lineHeight = CHECK_GAP.em, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)), q, q + 1)
             }
         }
         return b.toAnnotatedString() to map

@@ -118,4 +118,16 @@
     <string name="insert">Inserează selecția</string>
     <string name="picture_failed">Poza nu a putut fi citită. Încearcă alta.</string>
     <string name="ok">OK</string>
+    <string name="text_save">Salvează</string>
+    <string name="text_save_notes">Salvează în Opensolr Notes</string>
+    <string name="text_saved">Salvat</string>
+    <string name="text_saved_notes">Salvat în Opensolr Notes</string>
+    <string name="text_not_text">Fișierul nu este text.</string>
+    <string name="text_too_large">Fișierul are peste %1$d MB.</string>
+    <string name="text_cannot_open">Fișierul nu a putut fi deschis</string>
+    <string name="text_save_failed">Fișierul nu a putut fi salvat</string>
+    <string name="text_sign_in">Conectează-te întâi în Opensolr Notes.</string>
+    <string name="text_unsaved_title">Salvezi modificările?</string>
+    <string name="text_unsaved_body">%1$s are modificări nesalvate.</string>
+    <string name="text_dont_save">Nu salva</string>
 </resources>
