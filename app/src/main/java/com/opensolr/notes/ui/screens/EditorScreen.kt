@@ -60,6 +60,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.ime
 import com.opensolr.notes.R
@@ -83,6 +88,11 @@ import com.opensolr.notes.ui.theme.LocalPalette
  * One note: the text is what matters, the title is optional.
  * Bold, italic and underline are shown as such; the note keeps them as <b>, <i>, <u> marks.
  */
+/** A box ticked: how long its change takes (ms), and the share of that in which it is drawn; the rest holds it before its line moves. */
+private const val BOX_TICK_MS = 650
+private const val BOX_DRAWN = 0.6f
+private const val BOX_UNTICK_MS = 220
+
 @Composable
 fun EditorScreen(vm: AppViewModel, id: String?) {
     val p = LocalPalette.current
@@ -481,20 +491,47 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                     Triple(a.item.toInt(), l.getLineTop(line), l.getLineBottom(line))
                 }
             }
-            // every checklist box laid out, drawn over its character: where its tag is in the text, ticked or not, its place on screen
-            data class BoxMark(val tag: Int, val on: Boolean, val x: Float, val baseline: Float)
-            val boxMarks = remember(layout) {
+            // every checklist box laid out, drawn over its character as big as the item's words leave room for: where its tag
+            // is in the text, ticked or not, the box and the larger area a finger hits it in (in the laid out note)
+            data class BoxMark(val tag: Int, val on: Boolean, val box: Rect, val hit: Rect)
+            val boxDens = androidx.compose.ui.platform.LocalDensity.current
+            val boxMarks = remember(layout, boxDens) {
                 val l = layout
-                if (l == null) emptyList() else l.layoutInput.text.let { t ->
+                if (l == null) emptyList() else {
+                    val t = l.layoutInput.text
+                    val textPx = with(boxDens) { mono.fontSize.toPx() }
+                    val reach = with(boxDens) { 14.dp.toPx() }
                     t.getStringAnnotations(Marks.BOX, 0, t.length).filter { it.start < t.length }.map { a ->
-                        BoxMark(a.item.toInt(), t[a.start] == Marks.BOX_ON, l.getBoundingBox(a.start).center.x, l.getLineBaseline(l.getLineForOffset(a.start)))
+                        val line = l.getLineForOffset(a.start)
+                        val left = l.getBoundingBox(a.start).left
+                        val wordsAt = if (a.end < t.length && t[a.end] == ' ') a.end + 1 else a.end
+                        val words = if (l.getLineForOffset(wordsAt) == line) l.getHorizontalPosition(wordsAt, true) else left + textPx * 2f
+                        val side = minOf(textPx * 1.5f, words - left - textPx * 0.45f).coerceAtLeast(textPx)
+                        // centred on the middle of the item's letters, a little over its baseline
+                        val cy = l.getLineBaseline(line) - textPx * 0.36f
+                        val box = Rect(left, cy - side / 2f, left + side, cy + side / 2f)
+                        BoxMark(a.item.toInt(), t[a.start] == Marks.BOX_ON, box, Rect(box.left - reach, box.top - reach, maxOf(box.right, minOf(box.right + reach, words)), box.bottom + reach))
                     }
                 }
             }
-            // the box tapped last fills in (or empties) and its tick draws itself
+            val boxMarksNow = androidx.compose.runtime.rememberUpdatedState(boxMarks)
+            // the box under a finger (in the laid out note): the nearest one whose area it is in
+            fun boxUnder(at: Offset): BoxMark? = boxMarksNow.value.filter { it.hit.contains(at) }.minByOrNull { (it.box.center - at).getDistanceSquared() }
+            // the box tapped last pops as it fills in (or empties) and its tick draws itself
             var boxAnim by remember { mutableStateOf(-1) }
             val boxTick = remember { androidx.compose.animation.core.Animatable(1f) }
             val boxScope = androidx.compose.runtime.rememberCoroutineScope()
+            // a box just ticked: the text that made and where its tag is, until its line goes down to the end of its list
+            val sinking = remember { arrayOfNulls<Pair<String, Int>>(1) }
+            fun sinkNow(): ((Int) -> Int)? {
+                val (text, tag) = sinking[0] ?: return null
+                sinking[0] = null
+                if (body.text != text) return null
+                val moved = com.opensolr.notes.ui.Checklist.sinkTicked(body, tag) ?: return null
+                body = moved.value
+                if (boxAnim == tag) boxAnim = moved.map(tag)
+                return moved.map
+            }
             // held near the top or bottom edge, the note scrolls under the finger
             LaunchedEffect(dragLine >= 0) {
                 if (dragLine < 0) return@LaunchedEffect
@@ -738,15 +775,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                                 heldFinger[0] = -1L
                                 val l = layout ?: return@awaitEachGesture
-                                val shownNow = l.layoutInput.text
-                                val at = l.getOffsetForPosition(down.position)
-                                val slack = 10.dp.toPx()
-                                val k = listOf(at, at - 1).filter { it in 0 until shownNow.length }.firstOrNull { k ->
-                                    shownNow.getStringAnnotations(Marks.BOX, k, k + 1).isNotEmpty() && l.getBoundingBox(k).let { r ->
-                                        down.position.x in (r.left - slack)..(r.right + slack) && down.position.y in r.top..r.bottom
-                                    }
-                                } ?: return@awaitEachGesture
-                                val tagAt = shownNow.getStringAnnotations(Marks.BOX, k, k + 1).first().item.toInt()
+                                val tagAt = boxUnder(down.position)?.tag ?: return@awaitEachGesture
                                 // the field never sees this finger: no cursor, no selection under a held box
                                 down.consume()
                                 val left = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -808,18 +837,24 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                                             )
                                         }
                                     }
-                                    val k = listOf(at, at - 1).filter { it in 0 until shownNow.length }.firstOrNull { k ->
-                                        shownNow.getStringAnnotations(Marks.BOX, k, k + 1).isNotEmpty() && l.getBoundingBox(k).let { r ->
-                                            down.position.x in (r.left - slack)..(r.right + slack) && down.position.y in r.top..r.bottom
-                                        }
-                                    } ?: return@awaitEachGesture
-                                    val tagAt = shownNow.getStringAnnotations(Marks.BOX, k, k + 1).first().item.toInt()
+                                    val hit = boxUnder(down.position) ?: return@awaitEachGesture
+                                    tapLink = null
+                                    val ticking = !hit.on
+                                    // a box ticked a moment ago goes down to the end of its list first
+                                    var tagAt = hit.tag
+                                    sinkNow()?.let { m -> tagAt = m(tagAt) }
                                     val toggled = com.opensolr.notes.ui.Checklist.toggleAt(body, tagAt) ?: return@awaitEachGesture
-                                    com.opensolr.notes.ui.Haptics.toggle(view, shownNow[k] == Marks.BOX_OFF)
+                                    com.opensolr.notes.ui.Haptics.toggle(view, ticking)
                                     remember(body, coalesce = false)
                                     body = toggled
                                     boxAnim = tagAt
-                                    boxScope.launch { boxTick.snapTo(0f); boxTick.animateTo(1f, androidx.compose.animation.core.tween(240)) }
+                                    sinking[0] = if (ticking) toggled.text to tagAt else null
+                                    boxScope.launch {
+                                        boxTick.snapTo(0f)
+                                        boxTick.animateTo(1f, androidx.compose.animation.core.tween(if (ticking) BOX_TICK_MS else BOX_UNTICK_MS, easing = androidx.compose.animation.core.LinearEasing))
+                                        // ticked: once it is drawn, its line goes to the end of its list, above the items ticked before
+                                        if (ticking) sinkNow()
+                                    }
                                     return@awaitEachGesture
                                 }
                                 val l = layout ?: return@awaitEachGesture
@@ -836,44 +871,52 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                         },
                 )
                 }
-                // the checklist boxes: a frame in the accent; ticked, filled with a tick in it
-                if (boxMarks.isNotEmpty()) {
-                    val textPx = with(dens) { mono.fontSize.toPx() }
-                    val boxSide = textPx * 1.1f
-                    androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                        val line = 2.dp.toPx()
-                        val corner = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())
-                        val dx = if (wrap) 0f else hScroll.value.toFloat()
-                        val t = boxTick.value
-                        for (bm in boxMarks) {
-                            // centred on the middle of the item's letters, a little over its baseline
-                            val cx = bm.x - dx
-                            val cy = bm.baseline - textPx * 0.36f - scroll.value
-                            if (cy + boxSide < 0f || cy - boxSide > size.height) continue
-                            val k = if (bm.tag == boxAnim) t else 1f
-                            val left = cx - boxSide / 2f; val top = cy - boxSide / 2f
-                            // how full it is: growing from the middle when ticked, shrinking back when unticked
-                            val full = if (bm.on) k else 1f - k
-                            if (full > 0f) {
-                                val f = boxSide * (0.4f + 0.6f * full)
-                                drawRoundRect(p.accent.copy(alpha = full), topLeft = androidx.compose.ui.geometry.Offset(cx - f / 2f, cy - f / 2f), size = androidx.compose.ui.geometry.Size(f, f), cornerRadius = corner)
+                // the checklist boxes: a tinted box framed in the accent; ticked, filled with a white tick
+                if (boxMarks.isNotEmpty()) androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                    val dx = if (wrap) 0f else hScroll.value.toFloat()
+                    val dy = scroll.value.toFloat()
+                    val t = boxTick.value
+                    for (bm in boxMarks) {
+                        val r = bm.box.translate(-dx, -dy)
+                        if (r.bottom < -r.height || r.top > size.height + r.height) continue
+                        val side = r.width
+                        val anim = bm.tag == boxAnim && t < 1f
+                        // how far the change is drawn: a ticked box is drawn in its first stretch, then holds before its line moves
+                        val k = if (!anim) 1f else if (bm.on) (t / BOX_DRAWN).coerceAtMost(1f) else t
+                        val pop = if (anim) 1f + (if (bm.on) 0.2f else -0.12f) * kotlin.math.sin(Math.PI.toFloat() * k) else 1f
+                        val sz = side * pop
+                        val c = r.center
+                        val line = side * 0.1f
+                        fun corner(w: Float) = CornerRadius(w * 0.22f)
+                        fun square(w: Float) = Offset(c.x - w / 2f, c.y - w / 2f)
+                        drawRoundRect(p.accent.copy(alpha = 0.14f), square(sz), Size(sz, sz), corner(sz))
+                        // the fill grows from the middle as it is ticked, and shrinks back as it is unticked
+                        val full = if (bm.on) k else 1f - k
+                        if (full > 0f) {
+                            val f = sz * (0.3f + 0.7f * full)
+                            drawRoundRect(p.accent.copy(alpha = 0.4f + 0.6f * full), square(f), Size(f, f), corner(f))
+                        }
+                        drawRoundRect(p.accent, square(sz - line), Size(sz - line, sz - line), corner(sz), style = Stroke(line))
+                        // a ring that spreads from the box and fades as it is ticked
+                        if (anim && bm.on && k < 1f) {
+                            val g = sz * (1f + 0.9f * k)
+                            drawRoundRect(p.accent.copy(alpha = 0.55f * (1f - k)), square(g), Size(g, g), corner(g), style = Stroke(line * 0.8f))
+                        }
+                        // the tick, drawn from its short stroke to the end of the long one
+                        val drawn = if (bm.on) ((k - 0.3f) / 0.7f).coerceIn(0f, 1f) else 0f
+                        if (drawn > 0f) {
+                            val o = square(sz)
+                            val tick = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(o.x + sz * 0.23f, o.y + sz * 0.53f)
+                                lineTo(o.x + sz * 0.42f, o.y + sz * 0.72f)
+                                lineTo(o.x + sz * 0.78f, o.y + sz * 0.31f)
                             }
-                            drawRoundRect(p.accent, topLeft = androidx.compose.ui.geometry.Offset(left + line / 2f, top + line / 2f), size = androidx.compose.ui.geometry.Size(boxSide - line, boxSide - line), cornerRadius = corner, style = androidx.compose.ui.graphics.drawscope.Stroke(line))
-                            // the tick, drawn from its short stroke to the end of the long one
-                            val drawn = if (bm.on) ((k - 0.3f) / 0.7f).coerceIn(0f, 1f) else 0f
-                            if (drawn > 0f) {
-                                val tick = androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(left + boxSide * 0.24f, top + boxSide * 0.52f)
-                                    lineTo(left + boxSide * 0.43f, top + boxSide * 0.71f)
-                                    lineTo(left + boxSide * 0.77f, top + boxSide * 0.31f)
-                                }
-                                val part = if (drawn >= 1f) tick else androidx.compose.ui.graphics.Path().also { seg ->
-                                    val pm = androidx.compose.ui.graphics.PathMeasure()
-                                    pm.setPath(tick, false)
-                                    pm.getSegment(0f, pm.length * drawn, seg, true)
-                                }
-                                drawPath(part, p.onAccent, style = androidx.compose.ui.graphics.drawscope.Stroke(line * 1.1f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                            val part = if (drawn >= 1f) tick else androidx.compose.ui.graphics.Path().also { seg ->
+                                val pm = androidx.compose.ui.graphics.PathMeasure()
+                                pm.setPath(tick, false)
+                                pm.getSegment(0f, pm.length * drawn, seg, true)
                             }
+                            drawPath(part, p.onAccent, style = Stroke(sz * 0.12f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
                         }
                     }
                 }
@@ -907,11 +950,10 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                     }
                 ) {
                     val grip = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toPx() }
-                    val textPx = with(androidx.compose.ui.platform.LocalDensity.current) { mono.fontSize.toPx() }
-                    val baselines = boxMarks.associate { it.tag to it.baseline }
+                    val levels = boxMarks.associate { it.tag to it.box.center.y }
                     boxRows.forEach { (tag, top, bottom) ->
                         // level with the line's box
-                        val y = (baselines[tag]?.let { it - textPx * 0.36f } ?: ((top + bottom) / 2f)) - grip / 2f - scroll.value
+                        val y = (levels[tag] ?: ((top + bottom) / 2f)) - grip / 2f - scroll.value
                         if (y > -grip && y < viewportH) androidx.compose.material3.Icon(
                             painterResource(R.drawable.ic_drag), contentDescription = stringResource(R.string.move_line), tint = p.muted,
                             modifier = Modifier.align(Alignment.TopEnd).offset { androidx.compose.ui.unit.IntOffset(0, y.toInt()) }.size(22.dp),

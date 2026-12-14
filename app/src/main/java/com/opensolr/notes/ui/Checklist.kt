@@ -141,6 +141,44 @@ object Checklist {
         return TextFieldValue(lines.joinToString("\n"), TextRange(start + line.length))
     }
 
+    /** A line moved in the text: the text after, and where any offset of the text before is now. */
+    class Moved(val value: TextFieldValue, val map: (Int) -> Int)
+
+    /**
+     * A box just ticked ([tagAt] = where its tag starts): its line goes to the end of its list (the checklist lines
+     * around it), above the items already ticked there. Null when it is already there.
+     */
+    fun sinkTicked(v: TextFieldValue, tagAt: Int): Moved? {
+        val t = v.text
+        val starts = lineStarts(t)
+        val n = starts.size
+        fun end(i: Int) = if (i + 1 < n) starts[i + 1] - 1 else t.length
+        fun lineOf(o: Int): Int { val k = starts.binarySearch(o); return if (k >= 0) k else -k - 2 }
+        // null: not a checklist line
+        fun ticked(i: Int): Boolean? {
+            val b = boxOf(t, starts[i]) ?: return null
+            return NoteText.checkbox(boxTag.matchAt(t, b.first)?.groupValues?.get(1) ?: return null)
+        }
+        val from = lineOf(tagAt.coerceIn(0, t.length))
+        if (from < 0 || ticked(from) != true) return null
+        var a = from
+        while (a > 0 && ticked(a - 1) != null) a--
+        var z = from + 1
+        while (z < n && ticked(z) != null) z++
+        // right after the last item not ticked; the top of the list when every other item is ticked
+        var to = a
+        for (i in a until z) if (i != from && ticked(i) == false) to = i + 1
+        if (to == from || to == from + 1) return null
+        val order = (0 until n).toMutableList()
+        order.removeAt(from)
+        order.add(if (to > from) to - 1 else to, from)
+        val sb = StringBuilder(t.length)
+        val newStart = IntArray(n)
+        order.forEachIndexed { k, i -> if (k > 0) sb.append('\n'); newStart[i] = sb.length; sb.append(t, starts[i], end(i)) }
+        val map = { o: Int -> val i = lineOf(o.coerceIn(0, t.length)).coerceAtLeast(0); newStart[i] + minOf(o - starts[i], end(i) - starts[i]) }
+        return Moved(TextFieldValue(sb.toString(), TextRange(map(v.selection.start), map(v.selection.end))), map)
+    }
+
     /** Plain text pasted in: a line that starts with a box (copied from a checklist) gets its box back. */
     fun fromPlain(text: String): String {
         if (!Regex("(?m)^[☐☑☒]").containsMatchIn(text)) return text

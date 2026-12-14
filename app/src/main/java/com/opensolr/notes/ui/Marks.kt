@@ -247,7 +247,11 @@ object Marks {
         }
         // in the editor: room between a box and its words, and the gap lines before the checklist lines
         if (spaced) {
-            boxes.forEach { if (it.end < shownText.length && shownText[it.end] == ' ') b.addStyle(SpanStyle(fontSize = 2.em), it.end, it.end + 1) }
+            boxes.forEach {
+                // the box is drawn larger than its character: the character is made wider (never taller) to hold its place
+                b.addStyle(SpanStyle(letterSpacing = 0.25.em), it.start, it.end)
+                if (it.end < shownText.length && shownText[it.end] == ' ') b.addStyle(SpanStyle(fontSize = 2.em), it.end, it.end + 1)
+            }
             // a ticked item reads as done: its words faded and struck through, up to the end of its line
             boxes.forEach {
                 if (shownText[it.start] != BOX_ON) return@forEach
