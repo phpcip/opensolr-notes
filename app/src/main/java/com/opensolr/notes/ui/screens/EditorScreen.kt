@@ -91,7 +91,7 @@ import com.opensolr.notes.ui.theme.LocalPalette
 /** A box ticked: how long its change takes (ms), and the share of that in which it is drawn; the rest holds it before its line moves. */
 private const val BOX_TICK_MS = 650
 private const val BOX_DRAWN = 0.6f
-private const val BOX_UNTICK_MS = 220
+private const val BOX_UNTICK_MS = 300
 
 @Composable
 fun EditorScreen(vm: AppViewModel, id: String?) {
@@ -521,15 +521,18 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             var boxAnim by remember { mutableStateOf(-1) }
             val boxTick = remember { androidx.compose.animation.core.Animatable(1f) }
             val boxScope = androidx.compose.runtime.rememberCoroutineScope()
-            // a box just ticked: the text that made and where its tag is, until its line goes down to the end of its list
-            val sinking = remember { arrayOfNulls<Pair<String, Int>>(1) }
-            fun sinkNow(): ((Int) -> Int)? {
-                val (text, tag) = sinking[0] ?: return null
-                sinking[0] = null
-                if (body.text != text) return null
-                val moved = com.opensolr.notes.ui.Checklist.sinkTicked(body, tag) ?: return null
+            // a box just ticked or unticked: the text that made, where its tag is, and where its line goes once it is drawn
+            // (ticked: to the end of its list; unticked: back to [at], its place in its list when it was ticked)
+            class Settle(val text: String, val tag: Int, val ticked: Boolean, val at: Int?)
+            val settling = remember { arrayOfNulls<Settle>(1) }
+            fun settleNow(): ((Int) -> Int)? {
+                val st = settling[0] ?: return null
+                settling[0] = null
+                if (body.text != st.text) return null
+                val moved = (if (st.ticked) com.opensolr.notes.ui.Checklist.sinkTicked(body, st.tag)
+                    else st.at?.let { com.opensolr.notes.ui.Checklist.restoreUnticked(body, st.tag, it) }) ?: return null
                 body = moved.value
-                if (boxAnim == tag) boxAnim = moved.map(tag)
+                if (boxAnim == st.tag) boxAnim = moved.map(st.tag)
                 return moved.map
             }
             // held near the top or bottom edge, the note scrolls under the finger
@@ -840,20 +843,22 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                                     val hit = boxUnder(down.position) ?: return@awaitEachGesture
                                     tapLink = null
                                     val ticking = !hit.on
-                                    // a box ticked a moment ago goes down to the end of its list first
+                                    // a box changed a moment ago moves its line first
                                     var tagAt = hit.tag
-                                    sinkNow()?.let { m -> tagAt = m(tagAt) }
-                                    val toggled = com.opensolr.notes.ui.Checklist.toggleAt(body, tagAt) ?: return@awaitEachGesture
+                                    settleNow()?.let { m -> tagAt = m(tagAt) }
+                                    // ticked: the item's place in its list is kept in its tag; unticked: it goes back there
+                                    val place = if (ticking) com.opensolr.notes.ui.Checklist.indexInList(body.text, tagAt) else com.opensolr.notes.ui.Checklist.keptAt(body.text, tagAt)
+                                    val toggled = com.opensolr.notes.ui.Checklist.toggleAt(body, tagAt, if (ticking) place else null) ?: return@awaitEachGesture
                                     com.opensolr.notes.ui.Haptics.toggle(view, ticking)
                                     remember(body, coalesce = false)
                                     body = toggled
                                     boxAnim = tagAt
-                                    sinking[0] = if (ticking) toggled.text to tagAt else null
+                                    settling[0] = Settle(toggled.text, tagAt, ticking, place)
                                     boxScope.launch {
                                         boxTick.snapTo(0f)
                                         boxTick.animateTo(1f, androidx.compose.animation.core.tween(if (ticking) BOX_TICK_MS else BOX_UNTICK_MS, easing = androidx.compose.animation.core.LinearEasing))
-                                        // ticked: once it is drawn, its line goes to the end of its list, above the items ticked before
-                                        if (ticking) sinkNow()
+                                        // once it is drawn, the line goes to the end of its list (ticked) or back to its place (unticked)
+                                        settleNow()
                                     }
                                     return@awaitEachGesture
                                 }

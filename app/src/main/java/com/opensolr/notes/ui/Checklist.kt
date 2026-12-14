@@ -113,11 +113,11 @@ object Checklist {
         return TextFieldValue(text, TextRange(at + BOX.length))
     }
 
-    /** A tap on a box: it is ticked or unticked; [tagAt] is where its tag starts in the text. */
-    fun toggleAt(v: TextFieldValue, tagAt: Int): TextFieldValue? {
+    /** A tap on a box: it is ticked or unticked; [tagAt] is where its tag starts in the text, [at] the item's place in its list, kept when ticked. */
+    fun toggleAt(v: TextFieldValue, tagAt: Int, at: Int? = null): TextFieldValue? {
         val m = boxTag.matchAt(v.text, tagAt) ?: return null
         val on = NoteText.checkbox(m.groupValues[1]) ?: return null
-        val tag = if (on) "<input type=\"checkbox\">" else "<input type=\"checkbox\" checked>"
+        val tag = if (on) "<input type=\"checkbox\">" else "<input type=\"checkbox\" checked" + (if (at != null) " data-at=\"$at\"" else "") + ">"
         return apply(v, listOf(Edit(m.range.first, m.range.last + 1 - m.range.first, tag)))
     }
 
@@ -144,39 +144,71 @@ object Checklist {
     /** A line moved in the text: the text after, and where any offset of the text before is now. */
     class Moved(val value: TextFieldValue, val map: (Int) -> Int)
 
-    /**
-     * A box just ticked ([tagAt] = where its tag starts): its line goes to the end of its list (the checklist lines
-     * around it), above the items already ticked there. Null when it is already there.
-     */
-    fun sinkTicked(v: TextFieldValue, tagAt: Int): Moved? {
-        val t = v.text
+    /** The line [from] of a note whose lines start at [starts], and the list it is in: the checklist lines [a] until [z]. */
+    private class InList(val t: String, val starts: IntArray, val from: Int, val a: Int, val z: Int, val ticked: (Int) -> Boolean?)
+
+    private fun lineIndex(starts: IntArray, o: Int): Int { val k = starts.binarySearch(o); return if (k >= 0) k else -k - 2 }
+
+    private fun inList(t: String, tagAt: Int): InList? {
         val starts = lineStarts(t)
         val n = starts.size
-        fun end(i: Int) = if (i + 1 < n) starts[i + 1] - 1 else t.length
-        fun lineOf(o: Int): Int { val k = starts.binarySearch(o); return if (k >= 0) k else -k - 2 }
         // null: not a checklist line
         fun ticked(i: Int): Boolean? {
             val b = boxOf(t, starts[i]) ?: return null
             return NoteText.checkbox(boxTag.matchAt(t, b.first)?.groupValues?.get(1) ?: return null)
         }
-        val from = lineOf(tagAt.coerceIn(0, t.length))
-        if (from < 0 || ticked(from) != true) return null
+        val from = lineIndex(starts, tagAt.coerceIn(0, t.length))
+        if (from < 0 || ticked(from) == null) return null
         var a = from
         while (a > 0 && ticked(a - 1) != null) a--
         var z = from + 1
         while (z < n && ticked(z) != null) z++
-        // right after the last item not ticked; the top of the list when every other item is ticked
-        var to = a
-        for (i in a until z) if (i != from && ticked(i) == false) to = i + 1
+        return InList(t, starts, from, a, z, ::ticked)
+    }
+
+    /** The line of [l] put before line [to] ([to] = the number of lines: at the end), the selection moved with the text. */
+    private fun moveTo(v: TextFieldValue, l: InList, to: Int): Moved? {
+        val t = l.t; val starts = l.starts; val n = starts.size; val from = l.from
         if (to == from || to == from + 1) return null
+        fun end(i: Int) = if (i + 1 < n) starts[i + 1] - 1 else t.length
         val order = (0 until n).toMutableList()
         order.removeAt(from)
         order.add(if (to > from) to - 1 else to, from)
         val sb = StringBuilder(t.length)
         val newStart = IntArray(n)
         order.forEachIndexed { k, i -> if (k > 0) sb.append('\n'); newStart[i] = sb.length; sb.append(t, starts[i], end(i)) }
-        val map = { o: Int -> val i = lineOf(o.coerceIn(0, t.length)).coerceAtLeast(0); newStart[i] + minOf(o - starts[i], end(i) - starts[i]) }
+        val map = { o: Int -> val i = lineIndex(starts, o.coerceIn(0, t.length)).coerceAtLeast(0); newStart[i] + minOf(o - starts[i], end(i) - starts[i]) }
         return Moved(TextFieldValue(sb.toString(), TextRange(map(v.selection.start), map(v.selection.end))), map)
+    }
+
+    /** Where the item whose tag starts at [tagAt] is in its list, counted from 0. */
+    fun indexInList(t: String, tagAt: Int): Int? = inList(t, tagAt)?.let { it.from - it.a }
+
+    /** The place a ticked box's item had in its list when it was ticked, kept in its tag (data-at). */
+    fun keptAt(t: String, tagAt: Int): Int? {
+        val m = boxTag.matchAt(t, tagAt) ?: return null
+        return Regex("""\bdata-at\s*=\s*["']?(\d{1,4})""", RegexOption.IGNORE_CASE).find(m.groupValues[1])?.groupValues?.get(1)?.toIntOrNull()
+    }
+
+    /**
+     * A box just ticked ([tagAt] = where its tag starts): its line goes to the end of its list (the checklist lines
+     * around it), above the items already ticked there. Null when it is already there.
+     */
+    fun sinkTicked(v: TextFieldValue, tagAt: Int): Moved? {
+        val l = inList(v.text, tagAt) ?: return null
+        if (l.ticked(l.from) != true) return null
+        // right after the last item not ticked; the top of the list when every other item is ticked
+        var to = l.a
+        for (i in l.a until l.z) if (i != l.from && l.ticked(i) == false) to = i + 1
+        return moveTo(v, l, to)
+    }
+
+    /** A box just unticked: its line goes back to [at], the place it had in its list when ticked; what is there now goes down. */
+    fun restoreUnticked(v: TextFieldValue, tagAt: Int, at: Int): Moved? {
+        val l = inList(v.text, tagAt) ?: return null
+        if (l.ticked(l.from) != false) return null
+        val p = l.a + at.coerceIn(0, l.z - l.a - 1)
+        return moveTo(v, l, if (p > l.from) p + 1 else p)
     }
 
     /** Plain text pasted in: a line that starts with a box (copied from a checklist) gets its box back. */
