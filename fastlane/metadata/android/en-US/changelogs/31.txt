@@ -1,0 +1,4 @@
+Notes with both pictures and checkboxes open again.
+A ticked item goes to the end of its list together with everything under it.
+Every editor button is in view, and the keyboard slides smoothly.
+Tablets: text stands at a width made for reading, taps are felt, Enter on a physical keyboard works.
