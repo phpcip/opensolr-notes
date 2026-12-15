@@ -137,9 +137,9 @@
     <string name="ai_thinking">Réflexion…</string>
     <string name="ai_regenerate">Régénérer</string>
     <string name="ai_close">Fermer</string>
-    <string name="ai_no_answer">Rien dans vos notes n\'y répond.</string>
-    <string name="ai_off_quota">Vos requêtes IA du mois sont épuisées. Les Indices IA reviennent au renouvellement de la limite.</string>
-    <string name="ai_off_plan">Votre forfait cherche seulement par mots : pas d\'Indices IA.</string>
+    <string name="ai_no_answer">Rien dans tes notes n\'y répond.</string>
+    <string name="ai_off_quota">Tes requêtes IA du mois sont épuisées. Les Indices IA reviennent au renouvellement de la limite.</string>
+    <string name="ai_off_plan">Ton forfait cherche seulement par mots : pas d\'Indices IA.</string>
     <string name="close">Fermer</string>
     <string name="find_hint">Chercher dans la note</string>
     <string name="find_help_title">Modèles de recherche</string>
