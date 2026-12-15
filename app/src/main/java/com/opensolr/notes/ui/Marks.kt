@@ -29,6 +29,8 @@ object Marks {
     const val BOX = "box"
     const val BOX_OFF = '\u2610'
     const val BOX_ON = '\u2611'
+    /** The space between a box and its words: a plain one, or the non-breaking one the web editor writes. */
+    fun isSpace(c: Char): Boolean = c == ' ' || c == '\u00A0'
     /** A picture of the note on screen: one character with the "pic" annotation (id|width|height), the picture drawn over its line. */
     const val PIC = "pic"
     const val PIC_CHAR = '\u2588'
@@ -210,6 +212,8 @@ object Marks {
             }
         }
         val b = AnnotatedString.Builder(shownText)
+        // the paragraphs of the pictures and of the checklist gaps, added at the end in the order of the text: out of order, the layout crashes
+        val paras = ArrayList<AnnotatedString.Range<ParagraphStyle>>()
         spans.forEach { b.addStyle(it.item, it.start, it.end) }
         links.forEach { b.addStringAnnotation("url", it.item, it.start, it.end) }
         boxes.forEach {
@@ -241,7 +245,7 @@ object Marks {
                 val tall = (i..j).maxOf { k -> val (w, h, sz) = parts(pics[k]); picLayout.heightPx(w, h, sz) }
                 // the row's paragraph takes the line break drawn after it, so the cursor can stand after its last picture
                 val end = if (pics[j].end < shownText.length && rowEnds.get(pics[j].end)) pics[j].end + 1 else pics[j].end
-                b.addStyle(ParagraphStyle(lineHeight = (tall / unit).sp, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Top, LineHeightStyle.Trim.None)), pics[i].start, end)
+                paras.add(AnnotatedString.Range(ParagraphStyle(lineHeight = (tall / unit).sp, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Top, LineHeightStyle.Trim.None)), pics[i].start, end))
                 i = j + 1
             }
         }
@@ -250,7 +254,7 @@ object Marks {
             boxes.forEach {
                 // the box is drawn larger than its character: the character is made wider (never taller) to hold its place
                 b.addStyle(SpanStyle(letterSpacing = 0.25.em), it.start, it.end)
-                if (it.end < shownText.length && shownText[it.end] == ' ') b.addStyle(SpanStyle(fontSize = 2.em), it.end, it.end + 1)
+                if (it.end < shownText.length && isSpace(shownText[it.end])) b.addStyle(SpanStyle(fontSize = 2.em), it.end, it.end + 1)
             }
             // a ticked item reads as done: its words faded and struck through, up to the end of its line
             boxes.forEach {
@@ -260,9 +264,11 @@ object Marks {
             }
             for (q in gapAt) {
                 b.addStyle(SpanStyle(fontSize = CHECK_GAP.em), q, q + 1)
-                b.addStyle(ParagraphStyle(lineHeight = CHECK_GAP.em, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)), q, q + 1)
+                paras.add(AnnotatedString.Range(ParagraphStyle(lineHeight = CHECK_GAP.em, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)), q, q + 1))
             }
         }
+        paras.sortBy { it.start }
+        paras.forEach { b.addStyle(it.item, it.start, it.end) }
         return b.toAnnotatedString() to map
     }
 

@@ -506,7 +506,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                     t.getStringAnnotations(Marks.BOX, 0, t.length).filter { it.start < t.length }.map { a ->
                         val line = l.getLineForOffset(a.start)
                         val left = l.getBoundingBox(a.start).left
-                        val wordsAt = if (a.end < t.length && t[a.end] == ' ') a.end + 1 else a.end
+                        val wordsAt = if (a.end < t.length && Marks.isSpace(t[a.end])) a.end + 1 else a.end
                         val words = if (l.getLineForOffset(wordsAt) == line) l.getHorizontalPosition(wordsAt, true) else left + textPx * 2f
                         val side = minOf(textPx * 1.5f, words - left - textPx * 0.45f).coerceAtLeast(textPx)
                         // centred on the middle of the item's letters, a little over its baseline
