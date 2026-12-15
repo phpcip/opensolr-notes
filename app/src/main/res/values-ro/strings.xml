@@ -130,4 +130,7 @@
     <string name="text_unsaved_title">Salvezi modificările?</string>
     <string name="text_unsaved_body">%1$s are modificări nesalvate.</string>
     <string name="text_dont_save">Nu salva</string>
+    <string name="no_browser">Niciun browser activ: activează sau instalează unul și încearcă din nou.</string>
+    <string name="no_files_app">Nicio aplicație de fișiere activă: activeaz-o din Setări &gt; Aplicații.</string>
+    <string name="no_app">Nicio aplicație de pe acest dispozitiv nu îl poate deschide.</string>
 </resources>

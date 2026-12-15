@@ -1,5 +1,6 @@
 package com.opensolr.notes.ui
 
+import com.opensolr.notes.Outside
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -43,7 +44,7 @@ fun ShareDialog(notes: () -> List<Note>, onDismiss: () -> Unit, onLink: (() -> U
             busy = false
             onDismiss()
             if (intent == null) Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
-            else runCatching { context.startActivity(intent) }
+            else Outside.start(context, intent)
         }
     }
     val options = listOf(

@@ -1,5 +1,6 @@
 package com.opensolr.notes.ui.screens
 
+import com.opensolr.notes.Outside
 import androidx.lifecycle.repeatOnLifecycle
 import com.opensolr.notes.ui.tile
 import com.opensolr.notes.ui.tint
@@ -1029,7 +1030,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                                 text = { Text(stringResource(R.string.open_link), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = p.accent) },
                                 onClick = {
                                     tapLink = null
-                                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                    Outside.web(context, url)
                                 },
                             )
                         }
@@ -1065,7 +1066,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                             if (existingLink.url.isNotEmpty()) {
                                 DialogButton(stringResource(R.string.open_link), {
                                     linkOpen = false
-                                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(existingLink.url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                    Outside.web(context, existingLink.url)
                                 })
                                 Spacer(Modifier.width(8.dp))
                             }
@@ -1094,7 +1095,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                         listOf(
                             stringResource(R.string.gallery) to {
                                 picChoose = false
-                                pickPic.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                Outside.pick(context, pickPic, androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
                             stringResource(R.string.camera) to { picChoose = false; runCatching { takePic.launch(camUri) }.onFailure { picFailed = true } },
                         ).forEach { (label, go) ->

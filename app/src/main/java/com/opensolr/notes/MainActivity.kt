@@ -18,7 +18,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { OpensolrTheme { AppRoot(vm) } }
+        setContent {
+            val links = object : androidx.compose.ui.platform.UriHandler { override fun openUri(uri: String) { Outside.web(this@MainActivity, uri) } }
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides links) { OpensolrTheme { AppRoot(vm) } }
+        }
         handle(intent)
         vm.checkForUpdate()
     }

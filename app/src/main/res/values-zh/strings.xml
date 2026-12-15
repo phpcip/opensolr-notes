@@ -130,4 +130,7 @@
     <string name="text_unsaved_title">保存更改？</string>
     <string name="text_unsaved_body">%1$s 有未保存的更改。</string>
     <string name="text_dont_save">不保存</string>
+    <string name="no_browser">没有可用的浏览器，请启用或安装一个。</string>
+    <string name="no_files_app">没有可用的文件应用，请在“设置”的“应用”中启用。</string>
+    <string name="no_app">此设备上没有可以打开它的应用。</string>
 </resources>

@@ -130,4 +130,7 @@
     <string name="text_unsaved_title">変更を保存しますか？</string>
     <string name="text_unsaved_body">%1$s に保存されていない変更があります。</string>
     <string name="text_dont_save">保存しない</string>
+    <string name="no_browser">有効なブラウザがありません。有効にするか、インストールしてください。</string>
+    <string name="no_files_app">有効なファイルアプリがありません。「設定」の「アプリ」で有効にしてください。</string>
+    <string name="no_app">この端末には開けるアプリがありません。</string>
 </resources>

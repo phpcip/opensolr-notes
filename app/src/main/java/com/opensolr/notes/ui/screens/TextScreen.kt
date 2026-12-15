@@ -1,5 +1,6 @@
 package com.opensolr.notes.ui.screens
 
+import com.opensolr.notes.Outside
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -133,10 +134,11 @@ fun TextScreen(source: TextActivity.Source, onClose: () -> Unit) {
             done(ok, saveFailed)
         }
     }
+    fun pickPlace(suggested: String) { if (!Outside.pick(context, saveAs, suggested)) leaveAfterSave = false }
     fun save() {
         val uri = target
-        if (uri == null) { saveAs.launch(name.ifBlank { untitled }); return }
-        writeTo(uri) { ok -> if (ok) done(true, null) else { busy = false; saveAs.launch(name) } }
+        if (uri == null) { pickPlace(name.ifBlank { untitled }); return }
+        writeTo(uri) { ok -> if (ok) done(true, null) else { busy = false; pickPlace(name) } }
     }
     fun saveToNotes() {
         if (!prefs.signedIn) {

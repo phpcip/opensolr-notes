@@ -153,4 +153,7 @@
     <string name="text_unsaved_title">Save changes?</string>
     <string name="text_unsaved_body">%1$s has changes that are not saved.</string>
     <string name="text_dont_save">Don\'t save</string>
+    <string name="no_browser">No browser is turned on: enable or install one, then try again.</string>
+    <string name="no_files_app">No files app is turned on: enable Files in Settings &gt; Apps.</string>
+    <string name="no_app">No app on this device can open it.</string>
 </resources>

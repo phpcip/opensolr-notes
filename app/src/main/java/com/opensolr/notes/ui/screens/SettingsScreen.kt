@@ -1,7 +1,6 @@
 package com.opensolr.notes.ui.screens
 
-import android.content.Intent
-import android.net.Uri
+import com.opensolr.notes.Outside
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,14 +61,14 @@ fun SettingsScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(12.dp))
                 vm.searchPageUrl()?.let { url ->
                     GhostButton(stringResource(R.string.open_search_page), onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        Outside.web(context, url)
                     }, modifier = Modifier.fillMaxWidth())
                     Text(stringResource(R.string.search_page_hint), style = MaterialTheme.typography.bodySmall, color = p.muted, modifier = Modifier.padding(top = 6.dp))
                     Spacer(Modifier.height(12.dp))
                 }
                 if (vm.prefs.indexName.isNotBlank()) {
                     GhostButton(stringResource(R.string.index_security), onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://opensolr.com/admin/solr_manager/tools/" + vm.prefs.indexName + "#security")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        Outside.web(context, "https://opensolr.com/admin/solr_manager/tools/" + vm.prefs.indexName + "#security")
                     }, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(12.dp))
                 }

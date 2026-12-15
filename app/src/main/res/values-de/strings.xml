@@ -130,4 +130,7 @@
     <string name="text_unsaved_title">Änderungen speichern?</string>
     <string name="text_unsaved_body">%1$s hat nicht gespeicherte Änderungen.</string>
     <string name="text_dont_save">Nicht speichern</string>
+    <string name="no_browser">Kein Browser aktiv: bitte einen aktivieren oder installieren.</string>
+    <string name="no_files_app">Keine Dateien-App aktiv: bitte unter Einstellungen &gt; Apps aktivieren.</string>
+    <string name="no_app">Keine App auf diesem Gerät kann das öffnen.</string>
 </resources>
