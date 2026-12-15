@@ -14,9 +14,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import com.opensolr.notes.ui.screenRoom
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -166,8 +165,8 @@ fun TextScreen(source: TextActivity.Source, onClose: () -> Unit) {
     fun leave() { if (dirty) askLeave = true else onClose() }
 
     BackHandler { leave() }
-    Box(Modifier.fillMaxSize().background(p.paper).safeDrawingPadding()) {
-        Column(Modifier.fillMaxSize().imePadding()) {
+    Box(Modifier.fillMaxSize().background(p.paper).screenRoom()) {
+        Column(Modifier.fillMaxSize()) {
             TopBar(name, onBack = { leave() }) {
                 IconBtn(R.drawable.ic_wrap, { wrap = !wrap; prefs.wordWrap = wrap }, tint = if (wrap) p.accent else null, enabled = file != null)
             }

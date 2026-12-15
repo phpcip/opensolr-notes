@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.requiredSize
@@ -33,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +68,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.layout.ime
 import com.opensolr.notes.R
 import com.opensolr.notes.ui.AppViewModel
 import com.opensolr.notes.ui.ConfirmDialog
@@ -102,7 +101,8 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     val existing = remember(id) { id?.let { vm.db.get(it) } }
     var title by remember { mutableStateOf(existing?.title.orEmpty()) }
     var linkBusy by remember { mutableStateOf(false) }
-    var body by remember { mutableStateOf(Marks.balance(TextFieldValue(existing?.text.orEmpty(), TextRange(0)))) }
+    val opened = remember { com.opensolr.notes.ui.Checklist.ownLines(existing?.text.orEmpty()) }
+    var body by remember { mutableStateOf(Marks.balance(TextFieldValue(opened, TextRange(0)))) }
     // the category is no longer edited; a note that has one keeps it
     val category = existing?.category.orEmpty()
     var confirmDelete by remember { mutableStateOf(false) }
@@ -154,7 +154,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
 
     // what is saved now: the note's id once written (a new note gets one at its first save), and its text and title then
     val savedId = remember { mutableStateOf(existing?.id) }
-    val savedText = remember { mutableStateOf(existing?.text) }
+    val savedText = remember { mutableStateOf(if (existing == null) null else opened) }
     val savedTitle = remember { mutableStateOf(existing?.title) }
     fun unsaved() = body.text.isNotBlank() && (savedId.value == null || savedTitle.value != title.trim() || savedText.value != body.text)
     // every way out of the note saves it first: the back arrow, the system back (button or swipe)
@@ -380,7 +380,9 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     var findFocused by remember { mutableStateOf(false) }
     var findHelp by remember { mutableStateOf(false) }
     var findJump by remember { mutableStateOf(0) }
-    val shown = remember(body.text) { Marks.render(body.text, spaced = true).first.text }
+    // the note as it reads and where each of its characters went, worked out once for every text
+    val reads = remember(body.text) { Marks.render(body.text, spaced = true) }
+    val shown = reads.first.text
     val found = remember(shown, findQuery) { Find.run(shown, findQuery) }
     fun findGo(i: Int) {
         val n = found.ranges.size
@@ -390,7 +392,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     }
     // a new pattern starts at the first match from the cursor on; an edit keeps the current match in range
     LaunchedEffect(findQuery) {
-        val (_, map) = Marks.render(body.text, spaced = true)
+        val map = reads.second
         val cursor = map[body.selection.start.coerceIn(0, map.size - 1)]
         val i = found.ranges.indexOfFirst { it.first >= cursor }
         findAt = if (i >= 0) i else 0
@@ -398,7 +400,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     }
     LaunchedEffect(found) { if (findAt >= found.ranges.size) findAt = 0 }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxSize()) {
         TopBar(
             if (existing == null) stringResource(R.string.new_note) else stringResource(R.string.edit_note), onBack = { saveAndClose() },
             middle = {
@@ -443,7 +445,8 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             Hairline()
             // the app's own face at normal weight, so B stands out from it
             val mono = MaterialTheme.typography.bodyMedium.copy(color = p.ink, fontWeight = FontWeight.Thin, lineHeight = MaterialTheme.typography.bodyMedium.fontSize * 1.6f)
-            var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+            // the same lines in a box of another height are no news: nothing of what is placed by them is worked out again
+            var layout by remember { mutableStateOf<TextLayoutResult?>(null, SAME_LINES) }
             val multiTap = remember { MultiTap() }
             val scroll = rememberScrollState()
             var viewportH by remember { mutableStateOf(0) }
@@ -554,19 +557,20 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                     }
                 }
             }
-            val imeBottom = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+            val imeBottom = com.opensolr.notes.ui.keyboardHeight()
             // The line with the cursor stays in view: three lines under it when the keyboard comes up, and when the cursor
             // moves the text scrolls only if that line left the view, so a tap puts the cursor where the finger landed
-            var lastIme by remember { mutableStateOf(imeBottom) }
+            val cameUp = remember { CameUp(imeBottom, body.selection) }
             val densityNow = androidx.compose.ui.platform.LocalDensity.current
             LaunchedEffect(body.selection, imeBottom, viewportH, layout) {
                 val l = layout ?: return@LaunchedEffect
-                val keyboardMoved = imeBottom != lastIme
-                lastIme = imeBottom
+                // the room under the line lasts until the cursor moves: the text box gets its new height a moment after the keyboard
+                if (imeBottom != cameUp.ime) cameUp.room = imeBottom > 0 else if (body.selection != cameUp.cursor) cameUp.room = false
+                cameUp.ime = imeBottom; cameUp.cursor = body.selection
                 // while the find box is being typed in, the view follows the match, not the cursor
                 if (findFocused) return@LaunchedEffect
                 if (viewportH <= 0 || l.lineCount == 0) return@LaunchedEffect
-                val (_, map) = Marks.render(body.text, spaced = true)
+                val map = reads.second
                 val at = map[body.selection.end.coerceIn(0, map.size - 1)].coerceIn(0, l.layoutInput.text.length)
                 val line = l.getLineForOffset(at)
                 var top = l.getLineTop(line); val bottom = l.getLineBottom(line)
@@ -576,7 +580,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 if (l.layoutInput.text.getStringAnnotations(Marks.PIC, ls, maxOf(ls + 1, l.getLineEnd(line))).isNotEmpty()) top = bottom - textH
                 val lineH = minOf((bottom - top).coerceAtLeast(1f), textH)
                 // when the keyboard comes up, a little room under the cursor's line, never so much that the line leaves the view
-                val room = if (keyboardMoved) (viewportH - lineH).coerceIn(0f, 3 * lineH) else 0f
+                val room = if (cameUp.room) (viewportH - lineH).coerceIn(0f, 3 * lineH) else 0f
                 val wanted = bottom + room - viewportH
                 when {
                     wanted > scroll.value -> scroll.animateScrollTo(wanted.toInt().coerceIn(0, scroll.maxValue))
@@ -614,7 +618,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             }
             // the selection on screen, to tint the pictures inside it
             val picSel = remember(body.text, body.selection) {
-                val (_, map) = Marks.render(body.text, spaced = true)
+                val map = reads.second
                 map[body.selection.min.coerceIn(0, map.size - 1)] to map[body.selection.max.coerceIn(0, map.size - 1)]
             }
             val picAt = remember(layout) {
@@ -655,7 +659,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             val cursorRect = remember(layout, body.selection) {
                 val l = layout
                 if (l == null || !body.selection.collapsed) null else {
-                    val (_, map) = Marks.render(body.text, spaced = true)
+                    val map = reads.second
                     val at = map[body.selection.start.coerceIn(0, map.size - 1)].coerceIn(0, l.layoutInput.text.length)
                     val line = l.getLineForOffset(at)
                     val ls = l.getLineStart(line); val le = l.getLineEnd(line)
@@ -958,28 +962,40 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 ) {
                     val grip = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toPx() }
                     val levels = boxMarks.associate { it.tag to it.box.center.y }
-                    boxRows.forEach { (tag, top, bottom) ->
-                        // level with the line's box
-                        val y = (levels[tag] ?: ((top + bottom) / 2f)) - grip / 2f - scroll.value
-                        if (y > -grip && y < viewportH) androidx.compose.material3.Icon(
-                            painterResource(R.drawable.ic_drag), contentDescription = stringResource(R.string.move_line), tint = p.muted,
-                            modifier = Modifier.align(Alignment.TopEnd).offset { androidx.compose.ui.unit.IntOffset(0, y.toInt()) }.size(22.dp),
-                        )
+                    // level with the line's box
+                    val at = remember(boxRows, boxMarks) { boxRows.map { (tag, top, bottom) -> (levels[tag] ?: ((top + bottom) / 2f)) - grip / 2f } }
+                    // only a grip coming into view or leaving it is worked out again as the note scrolls; the rest just move
+                    val inView by remember(at, viewportH) { derivedStateOf { at.filter { it - scroll.value > -grip && it - scroll.value < viewportH } } }
+                    inView.forEach { y ->
+                        androidx.compose.runtime.key(y) {
+                            androidx.compose.material3.Icon(
+                                painterResource(R.drawable.ic_drag), contentDescription = stringResource(R.string.move_line), tint = p.muted,
+                                modifier = Modifier.align(Alignment.TopEnd).offset { androidx.compose.ui.unit.IntOffset(0, (y - scroll.value).toInt()) }.size(22.dp),
+                            )
+                        }
                     }
                 }
                 // the note's pictures, each where its place in the line is (the line as tall as its tallest picture); a tap goes through to the text
                 picLayout?.let { pl ->
-                    picRows.forEach { r ->
+                    fun sizeOf(r: PicRow): Pair<Float, Float> {
+                        val parts = r.item.split('|')
+                        val pw = parts.getOrNull(1)?.toIntOrNull() ?: 0; val ph = parts.getOrNull(2)?.toIntOrNull() ?: 0; val psz = parts.getOrNull(3)?.toIntOrNull() ?: 0
+                        val wPx = if (picOn == parts[0] && picDrag != null) picDrag!! else pl.widthPx(pw, ph, psz)
+                        return wPx to (if (pw > 0 && ph > 0) wPx * ph / pw else wPx * 0.75f)
+                    }
+                    // only a picture coming into view or leaving it is worked out again as the note scrolls; the rest just move
+                    val inView by remember(picRows, pl, viewportH) {
+                        derivedStateOf { picRows.filter { r -> val y = r.top - scroll.value; y + sizeOf(r).second > 0 && y < viewportH } }
+                    }
+                    inView.forEach { r ->
+                        androidx.compose.runtime.key(r.item, r.top) {
+                        val (wPx, hPx) = sizeOf(r)
+                        fun x() = r.x - (if (wrap) 0 else hScroll.value)
+                        fun y() = r.top - scroll.value
                         val parts = r.item.split('|')
                         val id = parts[0]
-                        val pw = parts.getOrNull(1)?.toIntOrNull() ?: 0; val ph = parts.getOrNull(2)?.toIntOrNull() ?: 0; val psz = parts.getOrNull(3)?.toIntOrNull() ?: 0
                         val on = picOn == id
-                        val wPx = if (on && picDrag != null) picDrag!! else pl.widthPx(pw, ph, psz)
-                        val hPx = if (pw > 0 && ph > 0) wPx * ph / pw else wPx * 0.75f
-                        val x = r.x - (if (wrap) 0 else hScroll.value)
-                        val y = r.top - scroll.value
-                        if (y + hPx > 0 && y < viewportH) {
-                            val m = Modifier.offset { androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()) }
+                            val m = Modifier.offset { androidx.compose.ui.unit.IntOffset(x().toInt(), y().toInt()) }
                                 // its own size even when taller than the view (size() would squeeze it into the view)
                                 .wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(with(dens) { wPx.toDp() }, with(dens) { hPx.toDp() })
                             com.opensolr.notes.ui.NotePic(vm, id, m)
@@ -991,7 +1007,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                                 // the corner to drag: its width as a share of the text's, its proportions kept
                                 val handle = with(dens) { 22.dp.toPx() }
                                 Box(
-                                    Modifier.offset { androidx.compose.ui.unit.IntOffset((x + wPx - handle / 2).toInt(), (y - handle / 2).toInt()) }
+                                    Modifier.offset { androidx.compose.ui.unit.IntOffset((x() + wPx - handle / 2).toInt(), (y() - handle / 2).toInt()) }
                                         .size(22.dp).background(p.accent).border(2.dp, androidx.compose.ui.graphics.Color.White)
                                 )
                             }
@@ -1000,9 +1016,9 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 }
                 cursorRect?.let { r ->
                     val lineH = with(dens) { (mono.fontSize.toPx() * 1.6f) }
-                    val y = r.bottom - lineH - scroll.value
-                    if (y + lineH > 0 && y < viewportH) Box(
-                        Modifier.offset { androidx.compose.ui.unit.IntOffset((r.left - (if (wrap) 0 else hScroll.value)).toInt(), y.toInt()) }
+                    val inView by remember(r, viewportH, lineH) { derivedStateOf { val y = r.bottom - lineH - scroll.value; y + lineH > 0 && y < viewportH } }
+                    if (inView) Box(
+                        Modifier.offset { androidx.compose.ui.unit.IntOffset((r.left - (if (wrap) 0 else hScroll.value)).toInt(), (r.bottom - lineH - scroll.value).toInt()) }
                             .requiredSize(2.dp, with(dens) { lineH.toDp() }).background(p.accent)
                     )
                 }
@@ -1020,8 +1036,8 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 }
                 // the menu follows the line as the note scrolls (the keyboard coming up scrolls it), and hides while that line is out of view
                 tapLink?.let { (url, at) ->
-                    val y = at.y - scroll.value
-                    if (y in 0..viewportH) Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(at.x - (if (wrap) 0 else hScroll.value), at.y - scroll.value) }.size(0.dp)) {
+                    val inView by remember(at, viewportH) { derivedStateOf { at.y - scroll.value in 0..viewportH } }
+                    if (inView) Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(at.x - (if (wrap) 0 else hScroll.value), at.y - scroll.value) }.size(0.dp)) {
                         DropdownMenu(
                             expanded = true, onDismissRequest = { tapLink = null },
                             properties = androidx.compose.ui.window.PopupProperties(focusable = false),
@@ -1187,8 +1203,16 @@ private class MultiTap {
     }
 }
 
-private val FORMAT_CELL = 44.dp
-private const val FORMAT_BUTTONS = 13
+/** The window's width from which the 13 buttons of 44dp fit in one row, with the screen's own margins. */
+private val FORMAT_WIDE = 680.dp
+
+/** Two layouts are the same when their lines are the same ones, whatever the height of the box they are in. */
+private val SAME_LINES = object : androidx.compose.runtime.SnapshotMutationPolicy<TextLayoutResult?> {
+    override fun equivalent(a: TextLayoutResult?, b: TextLayoutResult?): Boolean = a?.multiParagraph === b?.multiParagraph
+}
+
+/** The keyboard as the cursor's line last saw it: its height, and whether the line still has room kept under it. */
+private class CameUp(var ime: Int, var cursor: TextRange, var room: Boolean = false)
 
 /** B, I, U, the link, the picture, the checklist and the word-wrap switch, then undo, redo, cut, copy, paste and delete: one row where all fit, else two full ones. */
 @Composable
@@ -1235,8 +1259,9 @@ private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: 
         IconBox(R.drawable.ic_paste, enabled = true, onClick = onPaste)
         IconBox(R.drawable.ic_delete, enabled = picked, onClick = onDelete)
     }
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().background(p.band).padding(horizontal = 12.dp, vertical = 6.dp)) {
-        if (maxWidth >= FORMAT_CELL * FORMAT_BUTTONS) com.opensolr.notes.ui.Dock(fill = false) { Marking(); Editing() }
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp >= FORMAT_WIDE
+    Box(Modifier.fillMaxWidth().background(p.band).padding(horizontal = 12.dp, vertical = 6.dp)) {
+        if (wide) com.opensolr.notes.ui.Dock(fill = false) { Marking(); Editing() }
         else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             com.opensolr.notes.ui.Dock(Modifier.fillMaxWidth()) { Marking() }
             com.opensolr.notes.ui.Dock(Modifier.fillMaxWidth()) { Editing() }

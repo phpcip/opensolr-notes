@@ -295,7 +295,12 @@ object Marks {
      * (<b><a>x</b></a>) closes the tags inside it and opens them again after it, a close with no open is dropped,
      * and a tag opened again with nothing in it is left out. The selection follows the text it was on.
      */
-    fun balance(v: androidx.compose.ui.text.input.TextFieldValue): androidx.compose.ui.text.input.TextFieldValue {
+    fun balance(v: androidx.compose.ui.text.input.TextFieldValue): androidx.compose.ui.text.input.TextFieldValue = balanced(v, false).first
+
+    /** The same with every line closing the marks (bold, a link) it has open and the next one opening them again, so a line can be moved on its own; and where each offset went. */
+    fun lineByLine(v: androidx.compose.ui.text.input.TextFieldValue): Pair<androidx.compose.ui.text.input.TextFieldValue, IntArray> = balanced(v, true)
+
+    private fun balanced(v: androidx.compose.ui.text.input.TextFieldValue, byLine: Boolean): Pair<androidx.compose.ui.text.input.TextFieldValue, IntArray> {
         val text = v.text
         val out = StringBuilder()
         val map = IntArray(text.length + 1)
@@ -306,7 +311,17 @@ object Marks {
         var m = token.find(text)
         while (true) {
             val next = m?.range?.first ?: text.length
-            while (i < next) { flush(); map[i] = out.length; out.append(text[i]); i++ }
+            while (i < next) {
+                if (byLine && text[i] == '\n') {
+                    map[i] = out.length
+                    var k = stack.size - 1
+                    while (k >= 0 && stack[k].name !in blocks && stack[k].name != "li") {
+                        if (stack[k].written) { out.append("</").append(stack[k].name).append('>'); stack[k].written = false }
+                        k--
+                    }
+                } else { flush(); map[i] = out.length }
+                out.append(text[i]); i++
+            }
             if (m == null) break
             val start = m.range.first
             val v0 = m.value
@@ -335,11 +350,23 @@ object Marks {
         }
         map[text.length] = out.length
         val fixed = out.toString()
-        if (fixed == text) return v
-        return androidx.compose.ui.text.input.TextFieldValue(fixed, androidx.compose.ui.text.TextRange(map[v.selection.start.coerceIn(0, text.length)], map[v.selection.end.coerceIn(0, text.length)]))
+        if (fixed == text) return v to map
+        return androidx.compose.ui.text.input.TextFieldValue(fixed, androidx.compose.ui.text.TextRange(map[v.selection.start.coerceIn(0, text.length)], map[v.selection.end.coerceIn(0, text.length)])) to map
     }
 
     private val VOID = setOf("br", "hr", "img", "input")
+
+    /** Whether every tag opened in [text] is closed in it, and none is closed that was not opened there. */
+    fun whole(text: String): Boolean {
+        val open = ArrayList<String>()
+        for (m in token.findAll(text)) {
+            if (m.value.startsWith("&")) continue
+            val name = m.groupValues[2].lowercase()
+            if (name in VOID) continue
+            if (m.groupValues[1] != "/") open.add(name) else if (open.removeLastOrNull() != name) return false
+        }
+        return open.isEmpty()
+    }
 
     /**
      * A selection deleted, cut or typed over that took tags with it (it started in bold text and ended outside it, or

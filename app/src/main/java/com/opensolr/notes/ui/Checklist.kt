@@ -11,8 +11,8 @@ import com.opensolr.notes.data.NoteText
 object Checklist {
     const val BOX = "<input type=\"checkbox\"> "
     private val boxTag = Regex("<input\\b((?:[^<>\"']|\"[^\"]*\"|'[^']*')*)/?>", RegexOption.IGNORE_CASE)
-    // opening tags a pasted line may start with (a paragraph, an item): the box goes after them
-    private val leadOpen = Regex("^(?:<(?!/|input\\b)[a-z][a-z0-9]*\\b(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>)*", RegexOption.IGNORE_CASE)
+    // tags a line may start with (a paragraph, an item, a mark opened here or one of the line above closed here): the box goes after them
+    private val leadOpen = Regex("^(?:</?(?!input\\b|img\\b)[a-z][a-z0-9]*\\b(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>)*", RegexOption.IGNORE_CASE)
 
     // a line ends at a newline, a <br>, or the edge of a block (a paragraph or item from the web editor or a paste)
     private val lineBreak = Regex("\\n|<br\\b[^>]*>|</?(?:p|div|li|ul|ol|h[1-6]|blockquote|pre|tr|table|caption)\\b(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>", RegexOption.IGNORE_CASE)
@@ -121,6 +121,13 @@ object Checklist {
         return apply(v, listOf(Edit(m.range.first, m.range.last + 1 - m.range.first, tag)))
     }
 
+    /**
+     * A box right after a picture, on the picture's own line (the web editor leaves it so when the line break between
+     * them is taken out), gets a line of its own: that is how it reads, and only then is it an item of its list.
+     */
+    fun ownLines(t: String): String = if (t.contains("pic:")) afterPicture.replace(t, "$1\n") else t
+    private val afterPicture = Regex("(<img\\b[^>]*[\"']pic:[^>]*>)[ \\t\\u00A0]*(?=(?:<(?!/|img\\b|input\\b)[a-z][^>]*>)*<input\\b)", RegexOption.IGNORE_CASE)
+
     /** Where each line of the note starts (lines are its newlines). */
     fun lineStarts(t: String): IntArray {
         val starts = ArrayList<Int>()
@@ -144,45 +151,75 @@ object Checklist {
     /** A line moved in the text: the text after, and where any offset of the text before is now. */
     class Moved(val value: TextFieldValue, val map: (Int) -> Int)
 
-    /** The line [from] of a note whose lines start at [starts], and the list it is in: the checklist lines [a] until [z]. */
-    private class InList(val t: String, val starts: IntArray, val from: Int, val a: Int, val z: Int, val ticked: (Int) -> Boolean?)
+    /** An item: the line with its box and all that is right under it (its details, its pictures, its links), to the next box or empty line: lines [s] until [e]. */
+    private class Item(val s: Int, val e: Int, val ticked: Boolean)
+
+    /** A list of a note whose lines start at [starts]: its [items], with only empty lines between them, and the one asked for. */
+    private class InList(val t: String, val starts: IntArray, val items: List<Item>, val from: Int)
 
     private fun lineIndex(starts: IntArray, o: Int): Int { val k = starts.binarySearch(o); return if (k >= 0) k else -k - 2 }
 
     private fun inList(t: String, tagAt: Int): InList? {
         val starts = lineStarts(t)
         val n = starts.size
-        // null: not a checklist line
-        fun ticked(i: Int): Boolean? {
-            val b = boxOf(t, starts[i]) ?: return null
-            return NoteText.checkbox(boxTag.matchAt(t, b.first)?.groupValues?.get(1) ?: return null)
+        // the box a line starts with: ticked or not; null when it starts with none
+        val box = Array(n) { i -> boxOf(t, starts[i])?.let { b -> NoteText.checkbox(boxTag.matchAt(t, b.first)?.groupValues?.get(1).orEmpty()) } }
+        fun empty(i: Int): Boolean {
+            val line = t.substring(starts[i], if (i + 1 < n) starts[i + 1] - 1 else t.length)
+            return !line.contains("<img", ignoreCase = true) && NoteText.plain(line).isBlank()
         }
-        val from = lineIndex(starts, tagAt.coerceIn(0, t.length))
-        if (from < 0 || ticked(from) == null) return null
-        var a = from
-        while (a > 0 && ticked(a - 1) != null) a--
-        var z = from + 1
-        while (z < n && ticked(z) != null) z++
-        return InList(t, starts, from, a, z, ::ticked)
+        val items = ArrayList<Item>()
+        var i = 0
+        while (i < n) {
+            val on = box[i]
+            if (on == null) { i++; continue }
+            var e = i + 1
+            while (e < n && box[e] == null && !empty(e)) e++
+            items.add(Item(i, e, on)); i = e
+        }
+        val line = lineIndex(starts, tagAt.coerceIn(0, t.length))
+        val me = items.indexOfFirst { it.s == line }
+        if (me < 0) return null
+        fun next(k: Int) = (items[k].e until items[k + 1].s).all { empty(it) }
+        var a = me
+        while (a > 0 && next(a - 1)) a--
+        var z = me + 1
+        while (z < items.size && next(z - 1)) z++
+        return InList(t, starts, items.subList(a, z), me - a)
     }
 
-    /** The line of [l] put before line [to] ([to] = the number of lines: at the end), the selection moved with the text. */
-    private fun moveTo(v: TextFieldValue, l: InList, to: Int): Moved? {
-        val t = l.t; val starts = l.starts; val n = starts.size; val from = l.from
-        if (to == from || to == from + 1) return null
-        fun end(i: Int) = if (i + 1 < n) starts[i + 1] - 1 else t.length
-        val order = (0 until n).toMutableList()
-        order.removeAt(from)
-        order.add(if (to > from) to - 1 else to, from)
-        val sb = StringBuilder(t.length)
+    /** The item put before the item [to] of its list ([to] = how many there are: at the end); the empty lines between items stay where they are. */
+    private fun moveTo(v: TextFieldValue, tagAt: Int, l: InList, to: Int): Moved? {
+        if (to == l.from || to == l.from + 1) return null
+        val n = l.starts.size
+        fun end(i: Int) = if (i + 1 < n) l.starts[i + 1] - 1 else l.t.length
+        // a mark that runs over from one item into the next (bold opened in one, closed in the other) is first closed at every line
+        if (l.items.any { !Marks.whole(l.t.substring(l.starts[it.s], end(it.e - 1))) }) {
+            val (w, where) = Marks.lineByLine(v)
+            if (w.text != v.text) {
+                val tag = where[tagAt]
+                val moved = moveTo(w, tag, inList(w.text, tag) ?: return null, to) ?: return null
+                return Moved(moved.value) { o -> moved.map(where[o.coerceIn(0, where.size - 1)]) }
+            }
+        }
+        val places = l.items.indices.toMutableList()
+        places.removeAt(l.from)
+        places.add(if (to > l.from) to - 1 else to, l.from)
+        val order = ArrayList<Int>(n)
+        order.addAll(0 until l.items[0].s)
+        places.forEachIndexed { k, p ->
+            order.addAll(l.items[p].s until l.items[p].e)
+            order.addAll(l.items[k].e until (l.items.getOrNull(k + 1)?.s ?: n))
+        }
+        val sb = StringBuilder(l.t.length)
         val newStart = IntArray(n)
-        order.forEachIndexed { k, i -> if (k > 0) sb.append('\n'); newStart[i] = sb.length; sb.append(t, starts[i], end(i)) }
-        val map = { o: Int -> val i = lineIndex(starts, o.coerceIn(0, t.length)).coerceAtLeast(0); newStart[i] + minOf(o - starts[i], end(i) - starts[i]) }
+        order.forEachIndexed { k, i -> if (k > 0) sb.append('\n'); newStart[i] = sb.length; sb.append(l.t, l.starts[i], end(i)) }
+        val map = { o: Int -> val i = lineIndex(l.starts, o.coerceIn(0, l.t.length)).coerceAtLeast(0); newStart[i] + minOf(o - l.starts[i], end(i) - l.starts[i]) }
         return Moved(TextFieldValue(sb.toString(), TextRange(map(v.selection.start), map(v.selection.end))), map)
     }
 
     /** Where the item whose tag starts at [tagAt] is in its list, counted from 0. */
-    fun indexInList(t: String, tagAt: Int): Int? = inList(t, tagAt)?.let { it.from - it.a }
+    fun indexInList(t: String, tagAt: Int): Int? = inList(t, tagAt)?.from
 
     /** The place a ticked box's item had in its list when it was ticked, kept in its tag (data-at). */
     fun keptAt(t: String, tagAt: Int): Int? {
@@ -191,24 +228,22 @@ object Checklist {
     }
 
     /**
-     * A box just ticked ([tagAt] = where its tag starts): its line goes to the end of its list (the checklist lines
-     * around it), above the items already ticked there. Null when it is already there.
+     * A box just ticked ([tagAt] = where its tag starts): its item, with all that is under it, goes to the end of its
+     * list, above the items already ticked there. Null when it is already there.
      */
     fun sinkTicked(v: TextFieldValue, tagAt: Int): Moved? {
         val l = inList(v.text, tagAt) ?: return null
-        if (l.ticked(l.from) != true) return null
+        if (!l.items[l.from].ticked) return null
         // right after the last item not ticked; the top of the list when every other item is ticked
-        var to = l.a
-        for (i in l.a until l.z) if (i != l.from && l.ticked(i) == false) to = i + 1
-        return moveTo(v, l, to)
+        return moveTo(v, tagAt, l, l.items.indexOfLast { !it.ticked } + 1)
     }
 
-    /** A box just unticked: its line goes back to [at], the place it had in its list when ticked; what is there now goes down. */
+    /** A box just unticked: its item goes back to [at], the place it had in its list when ticked; what is there now goes down. */
     fun restoreUnticked(v: TextFieldValue, tagAt: Int, at: Int): Moved? {
         val l = inList(v.text, tagAt) ?: return null
-        if (l.ticked(l.from) != false) return null
-        val p = l.a + at.coerceIn(0, l.z - l.a - 1)
-        return moveTo(v, l, if (p > l.from) p + 1 else p)
+        if (l.items[l.from].ticked) return null
+        val p = at.coerceIn(0, l.items.size - 1)
+        return moveTo(v, tagAt, l, if (p > l.from) p + 1 else p)
     }
 
     /** Plain text pasted in: a line that starts with a box (copied from a checklist) gets its box back. */
