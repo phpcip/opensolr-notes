@@ -1,5 +1,6 @@
 package com.opensolr.notes.ui.screens
 
+import com.opensolr.notes.ui.readable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +27,7 @@ import com.opensolr.notes.ui.theme.LocalPalette
 fun SetupScreen(vm: AppViewModel) {
     val p = LocalPalette.current
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).readable().padding(24.dp)) {
         Spacer(Modifier.height(40.dp))
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall, color = p.ink)
         Spacer(Modifier.height(10.dp))

@@ -1,5 +1,6 @@
 package com.opensolr.notes.ui.screens
 
+import com.opensolr.notes.ui.readable
 import com.opensolr.notes.Outside
 import androidx.lifecycle.repeatOnLifecycle
 import com.opensolr.notes.ui.tile
@@ -441,7 +442,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
         }
         // The title stays put; the text takes the rest of the screen and scrolls inside its own box
         Column(Modifier.fillMaxSize()) {
-            Field(value = title, onChange = { title = it }, hint = stringResource(R.string.title_hint), modifier = Modifier.fillMaxWidth())
+            Field(value = title, onChange = { title = it }, hint = stringResource(R.string.title_hint), modifier = Modifier.readable().fillMaxWidth())
             Hairline()
             // the app's own face at normal weight, so B stands out from it
             val mono = MaterialTheme.typography.bodyMedium.copy(color = p.ink, fontWeight = FontWeight.Thin, lineHeight = MaterialTheme.typography.bodyMedium.fontSize * 1.6f)
@@ -670,7 +671,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             val cursorInPicRow = cursorRect != null
             val picLayoutNow = androidx.compose.runtime.rememberUpdatedState(picLayout)
             val picRowsNow = androidx.compose.runtime.rememberUpdatedState(picRows)
-            Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(horizontal = 12.dp, vertical = 11.dp).onSizeChanged { viewportH = it.height; viewportW = it.width }
+            Box(Modifier.fillMaxWidth().weight(1f).then(if (wrap) Modifier.readable() else Modifier).clipToBounds().padding(horizontal = 12.dp, vertical = 11.dp).onSizeChanged { viewportH = it.height; viewportW = it.width }
                 // a tap on a picture picks it: its frame and its corner, no cursor and no keyboard (the text never gets that tap);
                 // a tap anywhere else lets it go and goes to the text as always
                 // one gesture handler for the whole note: it reads the pictures as they are now, so a resize that changes the
@@ -1056,7 +1057,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             }
             Hairline()
             if (existing != null) {
-                Text(stringResource(R.string.created_on, fmtDate(existing.createdAt)), style = MaterialTheme.typography.labelSmall, color = p.muted, modifier = Modifier.padding(12.dp))
+                Text(stringResource(R.string.created_on, fmtDate(existing.createdAt)), style = MaterialTheme.typography.labelSmall, color = p.muted, modifier = Modifier.readable().fillMaxWidth().padding(12.dp))
             }
         }
     }
@@ -1260,7 +1261,7 @@ private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: 
         IconBox(R.drawable.ic_delete, enabled = picked, onClick = onDelete)
     }
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp >= FORMAT_WIDE
-    Box(Modifier.fillMaxWidth().background(p.band).padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Box(Modifier.fillMaxWidth().background(p.band).readable().padding(horizontal = 12.dp, vertical = 6.dp)) {
         if (wide) com.opensolr.notes.ui.Dock(fill = false) { Marking(); Editing() }
         else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             com.opensolr.notes.ui.Dock(Modifier.fillMaxWidth()) { Marking() }

@@ -1,5 +1,6 @@
 package com.opensolr.notes.ui.screens
 
+import com.opensolr.notes.ui.readable
 import com.opensolr.notes.Outside
 import android.content.Intent
 import android.net.Uri
@@ -171,7 +172,7 @@ fun TextScreen(source: TextActivity.Source, onClose: () -> Unit) {
                 IconBtn(R.drawable.ic_wrap, { wrap = !wrap; prefs.wordWrap = wrap }, tint = if (wrap) p.accent else null, enabled = file != null)
             }
             if (file != null) {
-                Row(Modifier.fillMaxWidth().background(p.band).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Row(Modifier.fillMaxWidth().background(p.band).readable().padding(horizontal = 12.dp, vertical = 6.dp)) {
                     Dock(Modifier.fillMaxWidth(), fill = true) {
                         listOf(
                             stringResource(R.string.text_save) to (dirty || target == null) to { save() },

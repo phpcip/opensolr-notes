@@ -1,5 +1,6 @@
 package com.opensolr.notes.ui.screens
 
+import com.opensolr.notes.ui.readable
 import com.opensolr.notes.Outside
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,7 +54,7 @@ fun SettingsScreen(vm: AppViewModel) {
     }
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.settings), onBack = { vm.back() })
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).readable().padding(horizontal = 16.dp)) {
             Zone(stringResource(R.string.account), 0, "account" in open, { toggle("account") }) {
                 InfoRow(stringResource(R.string.signed_in_as), vm.prefs.email)
                 InfoRow(stringResource(R.string.index), vm.prefs.indexName.ifBlank { "…" })

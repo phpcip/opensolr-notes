@@ -1,5 +1,7 @@
 package com.opensolr.notes.ui.screens
 
+import com.opensolr.notes.ui.readable
+import com.opensolr.notes.ui.sides
 import com.opensolr.notes.ui.band
 import androidx.compose.foundation.background
 import com.opensolr.notes.ui.dragSelect
@@ -119,7 +121,7 @@ fun NotesScreen(vm: AppViewModel) {
                 onDismiss = { confirmMany = false }, onConfirm = { confirmMany = false; vm.deleteMany(selected); selected = emptySet() },
             )
         }
-        Row(Modifier.fillMaxWidth().background(p.band).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(p.band).readable().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).band(p.paper, p.hairline, 0.6f).padding(horizontal = 12.dp, vertical = 10.dp)) {
                 if (vm.query.isEmpty()) Text(stringResource(R.string.search_hint), style = MaterialTheme.typography.bodyMedium, color = p.muted)
                 TextBox(
@@ -163,7 +165,7 @@ fun NotesScreen(vm: AppViewModel) {
                 }
                 NearEnd(resultState) { vm.loadMoreHits() }
                 val firstHit = if (found.isEmpty()) 1 else if (aiCard) 1 else 0
-                LazyColumn(Modifier.fillMaxSize().dragSelect(resultState, idAt = { found.getOrNull(it - firstHit)?.first?.id }, onStart = dragStart, onRange = dragRange, onEnd = dragEnd), state = resultState) {
+                LazyColumn(Modifier.fillMaxSize().dragSelect(resultState, idAt = { found.getOrNull(it - firstHit)?.first?.id }, onStart = dragStart, onRange = dragRange, onEnd = dragEnd), state = resultState, contentPadding = sides()) {
                     if (found.isEmpty() && !vm.searching) item { Empty(stringResource(R.string.no_results)) }
                     // AI Hints, as on the hosted search page: an answer to the search from the notes it found
                     if (aiCard) item(key = "ai") {
@@ -220,7 +222,7 @@ fun NotesScreen(vm: AppViewModel) {
                     }
                 }
                 NearEnd(listState) { vm.loadMoreNotes() }
-                LazyColumn(Modifier.fillMaxSize().dragSelect(listState, idAt = { vm.notes.getOrNull(it)?.id }, onStart = dragStart, onRange = dragRange, onEnd = dragEnd), state = listState) {
+                LazyColumn(Modifier.fillMaxSize().dragSelect(listState, idAt = { vm.notes.getOrNull(it)?.id }, onStart = dragStart, onRange = dragRange, onEnd = dragEnd), state = listState, contentPadding = sides()) {
                     if (vm.notes.isEmpty()) item { Empty(stringResource(R.string.no_notes)) }
                     items(vm.notes, key = { it.id }) { note ->
                         val isDragged = dragging == note.id
@@ -281,7 +283,7 @@ fun NotesScreen(vm: AppViewModel) {
         if (selected.isNotEmpty()) {
             var sharing by remember { mutableStateOf(false) }
             var linkNote by remember { mutableStateOf<String?>(null) }
-            com.opensolr.notes.ui.Dock(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            com.opensolr.notes.ui.Dock(Modifier.readable().fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 DockAction(R.drawable.ic_share, stringResource(R.string.share)) { sharing = true }
                 DockAction(R.drawable.ic_delete, stringResource(R.string.delete), strong = true) { confirmMany = true }
             }
@@ -318,7 +320,7 @@ private fun FilterRow(vm: AppViewModel) {
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     fun since(days: Long) = today.minusDays(days).atStartOfDay(zone).toInstant().toEpochMilli()
-    Column(Modifier.fillMaxWidth().background(p.band)) {
+    Column(Modifier.fillMaxWidth().background(p.band).readable()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
             Chip(stringResource(R.string.any_time), f.from == null && f.to == null) { vm.applyFilters(f.copy(from = null, to = null)) }
             Spacer(Modifier.width(6.dp))
