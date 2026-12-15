@@ -133,4 +133,27 @@
     <string name="no_browser">Aucun navigateur actif : il faut en activer ou en installer un.</string>
     <string name="no_files_app">Aucune app de fichiers active : il faut l’activer dans Paramètres &gt; Applis.</string>
     <string name="no_app">Aucune app de cet appareil ne peut l’ouvrir.</string>
+    <string name="ai_hints">Indices IA</string>
+    <string name="ai_thinking">Réflexion…</string>
+    <string name="ai_regenerate">Régénérer</string>
+    <string name="ai_close">Fermer</string>
+    <string name="ai_no_answer">Rien dans vos notes n\'y répond.</string>
+    <string name="ai_off_quota">Vos requêtes IA du mois sont épuisées. Les Indices IA reviennent au renouvellement de la limite.</string>
+    <string name="ai_off_plan">Votre forfait cherche seulement par mots : pas d\'Indices IA.</string>
+    <string name="close">Fermer</string>
+    <string name="find_hint">Chercher dans la note</string>
+    <string name="find_help_title">Modèles de recherche</string>
+    <string name="find_help_lead">Le champ accepte des mots simples ou une expression régulière. Il cherche dans la note telle qu\'elle se lit, sans tenir compte des majuscules, et marque chaque résultat.</string>
+    <string name="find_h_plain">Texte simple : trouvé tel que saisi</string>
+    <string name="find_h_dot">Un caractère quelconque</string>
+    <string name="find_h_classes">Un chiffre, un caractère de mot (lettre, chiffre, _), une espace ou une tabulation</string>
+    <string name="find_h_boundary">Le bord d\'un mot : \\bnote\\b trouve note, pas notes</string>
+    <string name="find_h_set">L\'un des caractères, aucun d\'eux ou un intervalle</string>
+    <string name="find_h_or">L\'un ou l\'autre</string>
+    <string name="find_h_repeat">Répétition : autant que voulu, une ou plus, facultatif, de 2 à 5 fois</string>
+    <string name="find_h_lines">Le début et la fin d\'une ligne</string>
+    <string name="find_h_group">Un groupe, pour que | et les répétitions s\'appliquent à l\'ensemble</string>
+    <string name="find_h_escape">Une barre oblique inverse trouve le caractère lui-même</string>
+    <string name="find_h_case">Au début : respecter exactement majuscules et minuscules</string>
+    <string name="find_help_examples">Exemples</string>
 </resources>

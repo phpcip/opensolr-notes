@@ -133,4 +133,27 @@
     <string name="no_browser">Kein Browser aktiv: bitte einen aktivieren oder installieren.</string>
     <string name="no_files_app">Keine Dateien-App aktiv: bitte unter Einstellungen &gt; Apps aktivieren.</string>
     <string name="no_app">Keine App auf diesem Gerät kann das öffnen.</string>
+    <string name="ai_hints">KI-Hinweise</string>
+    <string name="ai_thinking">Denkt nach…</string>
+    <string name="ai_regenerate">Neu erstellen</string>
+    <string name="ai_close">Schließen</string>
+    <string name="ai_no_answer">Nichts in deinen Notizen beantwortet das.</string>
+    <string name="ai_off_quota">Deine KI-Anfragen für diesen Monat sind aufgebraucht. Die KI-Hinweise kommen zurück, sobald das Kontingent erneuert wird.</string>
+    <string name="ai_off_plan">Dein Plan sucht nur nach Wörtern: keine KI-Hinweise.</string>
+    <string name="close">Schließen</string>
+    <string name="find_hint">In der Notiz suchen</string>
+    <string name="find_help_title">Suchmuster</string>
+    <string name="find_help_lead">Das Feld nimmt einfache Wörter oder einen regulären Ausdruck. Es durchsucht die Notiz so, wie sie zu lesen ist, ohne Groß- und Kleinschreibung zu beachten, und markiert jeden Treffer.</string>
+    <string name="find_h_plain">Einfacher Text: gefunden wie eingegeben</string>
+    <string name="find_h_dot">Ein beliebiges Zeichen</string>
+    <string name="find_h_classes">Eine Ziffer, ein Wortzeichen (Buchstabe, Ziffer, _), ein Leerzeichen oder Tab</string>
+    <string name="find_h_boundary">Der Rand eines Wortes: \\bnote\\b findet note, nicht notes</string>
+    <string name="find_h_set">Eines der Zeichen, keines davon oder ein Bereich</string>
+    <string name="find_h_or">Eines von beiden</string>
+    <string name="find_h_repeat">Wiederholung: beliebig oft, mindestens einmal, optional, 2 bis 5 Mal</string>
+    <string name="find_h_lines">Anfang und Ende einer Zeile</string>
+    <string name="find_h_group">Eine Gruppe, damit | und Wiederholungen für alles darin gelten</string>
+    <string name="find_h_escape">Ein umgekehrter Schrägstrich findet das Zeichen selbst</string>
+    <string name="find_h_case">Am Anfang: Groß- und Kleinschreibung genau beachten</string>
+    <string name="find_help_examples">Beispiele</string>
 </resources>

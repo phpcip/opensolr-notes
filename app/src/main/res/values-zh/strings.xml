@@ -133,4 +133,27 @@
     <string name="no_browser">没有可用的浏览器，请启用或安装一个。</string>
     <string name="no_files_app">没有可用的文件应用，请在“设置”的“应用”中启用。</string>
     <string name="no_app">此设备上没有可以打开它的应用。</string>
+    <string name="ai_hints">AI 提示</string>
+    <string name="ai_thinking">正在思考…</string>
+    <string name="ai_regenerate">重新生成</string>
+    <string name="ai_close">关闭</string>
+    <string name="ai_no_answer">你的笔记中没有能回答此问题的内容。</string>
+    <string name="ai_off_quota">本月的 AI 请求已用完。额度更新后 AI 提示会恢复。</string>
+    <string name="ai_off_plan">你的套餐仅支持按文字搜索：没有 AI 提示。</string>
+    <string name="close">关闭</string>
+    <string name="find_hint">在笔记中查找</string>
+    <string name="find_help_title">查找模式</string>
+    <string name="find_help_lead">输入框接受普通文字或正则表达式。按笔记显示的内容查找，不区分大小写，并标出每一处匹配。</string>
+    <string name="find_h_plain">普通文字：按输入内容查找</string>
+    <string name="find_h_dot">任意一个字符</string>
+    <string name="find_h_classes">一个数字、一个单词字符（字母、数字、_）、一个空格或制表符</string>
+    <string name="find_h_boundary">单词边界：\\bnote\\b 匹配 note，不匹配 notes</string>
+    <string name="find_h_set">其中一个字符、不含这些字符，或一个范围</string>
+    <string name="find_h_or">两者之一</string>
+    <string name="find_h_repeat">重复：任意次、一次或多次、可选、2 到 5 次</string>
+    <string name="find_h_lines">一行的开头和结尾</string>
+    <string name="find_h_group">一个分组，使 | 和重复作用于整个分组</string>
+    <string name="find_h_escape">反斜杠表示查找该字符本身</string>
+    <string name="find_h_case">放在开头：严格区分大小写</string>
+    <string name="find_help_examples">示例</string>
 </resources>

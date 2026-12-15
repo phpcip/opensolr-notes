@@ -133,4 +133,27 @@
     <string name="no_browser">No hay ningún navegador activo: hay que activar o instalar uno.</string>
     <string name="no_files_app">No hay app de archivos activa: hay que activarla en Ajustes &gt; Aplicaciones.</string>
     <string name="no_app">Ninguna app de este dispositivo puede abrirlo.</string>
+    <string name="ai_hints">Pistas de IA</string>
+    <string name="ai_thinking">Pensando…</string>
+    <string name="ai_regenerate">Generar otra vez</string>
+    <string name="ai_close">Cerrar</string>
+    <string name="ai_no_answer">Nada en tus notas responde a esto.</string>
+    <string name="ai_off_quota">Se agotaron tus solicitudes de IA de este mes. Las Pistas de IA vuelven cuando se renueve el límite.</string>
+    <string name="ai_off_plan">Tu plan busca solo por palabras: sin Pistas de IA.</string>
+    <string name="close">Cerrar</string>
+    <string name="find_hint">Buscar en la nota</string>
+    <string name="find_help_title">Patrones de búsqueda</string>
+    <string name="find_help_lead">El cuadro acepta palabras simples o una expresión regular. Busca en la nota tal como se lee, sin distinguir mayúsculas, y marca cada coincidencia.</string>
+    <string name="find_h_plain">Texto simple: se encuentra tal como se escribe</string>
+    <string name="find_h_dot">Un carácter cualquiera</string>
+    <string name="find_h_classes">Un dígito, un carácter de palabra (letra, dígito, _), un espacio o tabulador</string>
+    <string name="find_h_boundary">El borde de una palabra: \\bnote\\b encuentra note, no notes</string>
+    <string name="find_h_set">Uno de los caracteres, ninguno de ellos o un rango</string>
+    <string name="find_h_or">Uno u otro</string>
+    <string name="find_h_repeat">Repetición: cualquier número, una o más, opcional, de 2 a 5 veces</string>
+    <string name="find_h_lines">El principio y el final de una línea</string>
+    <string name="find_h_group">Un grupo, para que | y las repeticiones se apliquen a todo</string>
+    <string name="find_h_escape">Una barra invertida encuentra el carácter mismo</string>
+    <string name="find_h_case">Al principio: distinguir exactamente mayúsculas y minúsculas</string>
+    <string name="find_help_examples">Ejemplos</string>
 </resources>

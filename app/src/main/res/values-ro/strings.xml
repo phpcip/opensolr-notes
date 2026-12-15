@@ -133,4 +133,27 @@
     <string name="no_browser">Niciun browser activ: activează sau instalează unul și încearcă din nou.</string>
     <string name="no_files_app">Nicio aplicație de fișiere activă: activeaz-o din Setări &gt; Aplicații.</string>
     <string name="no_app">Nicio aplicație de pe acest dispozitiv nu îl poate deschide.</string>
+    <string name="ai_hints">Indicii AI</string>
+    <string name="ai_thinking">Se gândește…</string>
+    <string name="ai_regenerate">Generează din nou</string>
+    <string name="ai_close">Închide</string>
+    <string name="ai_no_answer">Nimic din notele tale nu răspunde la asta.</string>
+    <string name="ai_off_quota">Cererile AI din luna asta s-au terminat. Indiciile AI revin când se reînnoiește limita.</string>
+    <string name="ai_off_plan">Planul tău caută doar după cuvinte: fără Indicii AI.</string>
+    <string name="close">Închide</string>
+    <string name="find_hint">Caută în notă</string>
+    <string name="find_help_title">Modele de căutare</string>
+    <string name="find_help_lead">Caseta primește cuvinte simple sau o expresie regulată. Caută în notă așa cum se citește, fără să țină cont de majuscule, și marchează fiecare potrivire.</string>
+    <string name="find_h_plain">Text simplu: găsit exact cum e scris</string>
+    <string name="find_h_dot">Orice caracter, unul singur</string>
+    <string name="find_h_classes">O cifră, un caracter de cuvânt (literă, cifră, _), un spațiu sau tab</string>
+    <string name="find_h_boundary">Marginea unui cuvânt: \\bnote\\b găsește note, nu notes</string>
+    <string name="find_h_set">Unul dintre caractere, niciunul dintre ele sau un interval</string>
+    <string name="find_h_or">Oricare din două</string>
+    <string name="find_h_repeat">Repetare: oricâte, una sau mai multe, opțional, de 2 până la 5 ori</string>
+    <string name="find_h_lines">Începutul și sfârșitul unui rând</string>
+    <string name="find_h_group">Un grup, ca | și repetările să se aplice la tot</string>
+    <string name="find_h_escape">O bară inversă găsește caracterul însuși</string>
+    <string name="find_h_case">La început: ține cont exact de majuscule și minuscule</string>
+    <string name="find_help_examples">Exemple</string>
 </resources>
