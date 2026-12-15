@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -1186,7 +1187,10 @@ private class MultiTap {
     }
 }
 
-/** B, I, U, the link, the checklist, then the word-wrap switch, then undo and redo. */
+private val FORMAT_CELL = 44.dp
+private const val FORMAT_BUTTONS = 13
+
+/** B, I, U, the link, the picture, the checklist and the word-wrap switch, then undo, redo, cut, copy, paste and delete: one row where all fit, else two full ones. */
 @Composable
 private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: () -> Unit, onPicture: () -> Unit, picked: Boolean, onCut: () -> Unit, onCopy: () -> Unit, onPaste: () -> Unit, onDelete: () -> Unit, wrap: Boolean, onWrap: () -> Unit, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) {
     val p = LocalPalette.current
@@ -1200,8 +1204,7 @@ private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: 
             androidx.compose.material3.Icon(painterResource(icon), contentDescription = null, tint = press.tint(if (!enabled) p.muted else if (on) p.accent else p.ink), modifier = Modifier.size(20.dp))
         }
     }
-    Row(Modifier.fillMaxWidth().background(p.band).padding(horizontal = 12.dp, vertical = 6.dp)) {
-      com.opensolr.notes.ui.Dock(fill = false) {
+    @Composable fun Marking() {
         listOf("b", "i", "u").forEach { tag ->
             val press = com.opensolr.notes.ui.rememberPress()
             Box(
@@ -1222,6 +1225,8 @@ private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: 
         IconBox(R.drawable.ic_picture, enabled = true, onClick = onPicture)
         IconBox(R.drawable.ic_checklist, enabled = true, onClick = onChecklist)
         IconBox(R.drawable.ic_wrap, enabled = true, on = wrap, onClick = onWrap)
+    }
+    @Composable fun Editing() {
         IconBox(R.drawable.ic_undo, enabled = canUndo, onClick = onUndo)
         IconBox(R.drawable.ic_redo, enabled = canRedo, onClick = onRedo)
         // Cut, Copy and Delete act on the picture picked by a tap; Paste puts what was cut or copied where the cursor is
@@ -1229,6 +1234,12 @@ private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: 
         IconBox(R.drawable.ic_copy, enabled = picked, onClick = onCopy)
         IconBox(R.drawable.ic_paste, enabled = true, onClick = onPaste)
         IconBox(R.drawable.ic_delete, enabled = picked, onClick = onDelete)
-      }
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().background(p.band).padding(horizontal = 12.dp, vertical = 6.dp)) {
+        if (maxWidth >= FORMAT_CELL * FORMAT_BUTTONS) com.opensolr.notes.ui.Dock(fill = false) { Marking(); Editing() }
+        else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.opensolr.notes.ui.Dock(Modifier.fillMaxWidth()) { Marking() }
+            com.opensolr.notes.ui.Dock(Modifier.fillMaxWidth()) { Editing() }
+        }
     }
 }
