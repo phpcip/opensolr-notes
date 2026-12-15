@@ -19,8 +19,13 @@ class TextActivity : ComponentActivity() {
     /** What was opened: a file, or text shared on its own (then [uri] is null). */
     class Source(val uri: Uri?, val text: String?, val name: String?, val mime: String)
 
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // the system reads what is on screen for its own smart features: refused. It is nobody's business, and it takes
+        // more than half of the work of every frame of a scroll
+        androidx.compose.ui.contentcapture.ContentCaptureManager.isEnabled = false
+        if (android.os.Build.VERSION.SDK_INT >= 29) getSystemService(android.view.contentcapture.ContentCaptureManager::class.java)?.isContentCaptureEnabled = false
         enableEdgeToEdge()
         val source = source(intent)
         if (source == null) { finish(); return }
