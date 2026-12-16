@@ -35,7 +35,11 @@
     <string name="sync_now">Sincronizează acum</string>
     <string name="sign_out">Deloghează-te</string>
     <string name="sign_out_q">Te deloghezi?</string>
-    <string name="sign_out_text">Notele rămân în index și pe acest telefon.</string>
+    <string name="sign_out_text">Notele rămân în index și pleacă de pe acest telefon. Ce nu e trimis încă se trimite întâi.</string>
+    <plurals name="sign_out_sending"><item quantity="one">Se trimite %1$d modificare în index…</item><item quantity="few">Se trimit %1$d modificări în index…</item><item quantity="other">Se trimit %1$d de modificări în index…</item></plurals>
+    <plurals name="sign_out_left"><item quantity="one">%1$d modificare din notele tale nu a putut fi trimisă în index. Dacă te deloghezi acum, se pierde.</item><item quantity="few">%1$d modificări din notele tale nu au putut fi trimise în index. Dacă te deloghezi acum, se pierd.</item><item quantity="other">%1$d de modificări din notele tale nu au putut fi trimise în index. Dacă te deloghezi acum, se pierd.</item></plurals>
+    <string name="sign_out_anyway">Deloghează-te oricum</string>
+    <plurals name="held_notes"><item quantity="one">%1$d notă netrimisă încă e păstrată pe acest telefon. Loghează-te ca %2$s ca să fie trimisă.</item><item quantity="few">%1$d note netrimise încă sunt păstrate pe acest telefon. Loghează-te ca %2$s ca să fie trimise.</item><item quantity="other">%1$d de note netrimise încă sunt păstrate pe acest telefon. Loghează-te ca %2$s ca să fie trimise.</item></plurals>
     <string name="ai">AI</string>
     <string name="ai_search">Căutare după înțeles</string>
     <string name="ai_search_hint">Cuvinte și înțeles împreună, ca pe search.opensolr.com.</string>

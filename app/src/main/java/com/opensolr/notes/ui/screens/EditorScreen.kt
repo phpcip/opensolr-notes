@@ -179,7 +179,9 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) saveHere.value()
         }
         lifecycle.addObserver(obs)
-        onDispose { lifecycle.removeObserver(obs) }
+        val keep = { saveHere.value() }
+        vm.keepOpenNote = keep
+        onDispose { lifecycle.removeObserver(obs); if (vm.keepOpenNote === keep) vm.keepOpenNote = null }
     }
 
     /**

@@ -35,7 +35,11 @@
     <string name="sync_now">Sincronizar ahora</string>
     <string name="sign_out">Cerrar sesión</string>
     <string name="sign_out_q">¿Cerrar sesión?</string>
-    <string name="sign_out_text">Tus notas se quedan en el índice y en este teléfono.</string>
+    <string name="sign_out_text">Tus notas se quedan en el índice y salen de este teléfono. Lo que aún no se ha enviado se envía primero.</string>
+    <plurals name="sign_out_sending"><item quantity="one">Enviando %1$d cambio a tu índice…</item><item quantity="other">Enviando %1$d cambios a tu índice…</item></plurals>
+    <plurals name="sign_out_left"><item quantity="one">%1$d cambio de tus notas no se pudo enviar a tu índice. Si cierras sesión ahora, se pierde.</item><item quantity="other">%1$d cambios de tus notas no se pudieron enviar a tu índice. Si cierras sesión ahora, se pierden.</item></plurals>
+    <string name="sign_out_anyway">Cerrar sesión igualmente</string>
+    <plurals name="held_notes"><item quantity="one">%1$d nota aún sin enviar se guarda en este teléfono. Inicia sesión como %2$s para enviarla.</item><item quantity="other">%1$d notas aún sin enviar se guardan en este teléfono. Inicia sesión como %2$s para enviarlas.</item></plurals>
     <string name="ai">IA</string>
     <string name="ai_search">Búsqueda por significado</string>
     <string name="ai_search_hint">Palabras y significado juntos, como en search.opensolr.com.</string>

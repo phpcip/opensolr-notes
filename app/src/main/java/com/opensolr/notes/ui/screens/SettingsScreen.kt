@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.opensolr.notes.BuildConfig
@@ -35,6 +36,7 @@ import com.opensolr.notes.ui.GhostButton
 import com.opensolr.notes.ui.Haptics
 import com.opensolr.notes.ui.InfoRow
 import com.opensolr.notes.ui.TopBar
+import com.opensolr.notes.ui.WaitDialog
 import com.opensolr.notes.ui.Zone
 import com.opensolr.notes.ui.theme.LocalPalette
 
@@ -123,6 +125,14 @@ fun SettingsScreen(vm: AppViewModel) {
         ConfirmDialog(
             title = stringResource(R.string.sign_out_q), text = stringResource(R.string.sign_out_text), action = stringResource(R.string.sign_out),
             onDismiss = { confirmSignOut = false }, onConfirm = { confirmSignOut = false; vm.signOut() },
+        )
+    }
+    vm.leaving?.let { l ->
+        if (l.sending) WaitDialog(stringResource(R.string.sign_out_q), pluralStringResource(R.plurals.sign_out_sending, l.count, l.count), onDismiss = { vm.stay() })
+        else ConfirmDialog(
+            title = stringResource(R.string.sign_out_q),
+            text = pluralStringResource(R.plurals.sign_out_left, l.count, l.count) + l.reason?.takeIf { it.isNotBlank() }?.let { "\n\n$it" }.orEmpty(),
+            action = stringResource(R.string.sign_out_anyway), onDismiss = { vm.stay() }, onConfirm = { vm.signOutAnyway() },
         )
     }
 }

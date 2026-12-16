@@ -29,6 +29,7 @@ class NotesIndex(context: Context) {
     val name: String get() = prefs.chosenIndex ?: ownName
 
     suspend fun ensure(): IndexConnection = lock.withLock {
+        val who = prefs.email
         prefs.chosenIndex?.let { chosen ->
             IndexConnection.fromJson(prefs.connectionJson)?.takeIf { it.indexName == chosen && verified == chosen }?.let { return@withLock it }
         }
@@ -42,6 +43,7 @@ class NotesIndex(context: Context) {
             api.createIndex(name, region())
         }
         val connection = connectionWithRetry(name)
+        if (prefs.email != who) throw ServiceException("Signed out")
         // A new or different index holds none of the notes synced before: they go up again instead of being dropped as gone
         if (!exists || prefs.indexName != name) db.markAllUnsynced()
         prefs.indexName = name

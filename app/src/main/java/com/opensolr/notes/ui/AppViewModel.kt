@@ -13,6 +13,7 @@ import com.opensolr.notes.auth.OpensolrAuth
 import com.opensolr.notes.data.AppPrefs
 import com.opensolr.notes.data.NoteLine
 import com.opensolr.notes.data.NotesDb
+import com.opensolr.notes.index.Account
 import com.opensolr.notes.index.NoteSync
 import com.opensolr.notes.index.NotesIndex
 import com.opensolr.notes.net.OpensolrApi
@@ -97,10 +98,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var aiRunning by mutableStateOf(false); private set
     private var aiJob: Job? = null
 
+    private val account = Account(app)
+
+    /** Notes that were never sent, of accounts whose session ended: the sign-in page says they are here. */
+    var held by mutableStateOf<List<Pair<String, Int>>>(emptyList()); private set
+
+    /** A sign-out under way: [count] changes being sent, or that could not be sent and why. */
+    data class Leaving(val sending: Boolean, val count: Int, val reason: String?)
+    var leaving by mutableStateOf<Leaving?>(null); private set
+    private var leaveJob: Job? = null
+
+    /** What the open note has and the phone has not written yet: the editor sets it, the end of the session asks for it. */
+    var keepOpenNote: (() -> Unit)? = null
+
+    private var searchJob: Job? = null
+
     init {
-        reload()
         viewModelScope.launch { AppPrefs.sessionEnded.collect { if (it > 0) onSessionEnded() } }
-        if (prefs.signedIn) syncNow()
+        viewModelScope.launch(Guard) {
+            withContext(Dispatchers.IO) { account.settle(); readHeld() }
+            reload()
+            syncNow()
+        }
     }
 
     fun go(s: Screen) { screen = s }
@@ -180,8 +199,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         reload()
         if (query.isNotBlank()) search(query)
     }
-
-    private var searchJob: Job? = null
 
     /** What is typed in the search box; the search itself runs on Enter or the check button. */
     fun type(typed: String) {
@@ -386,7 +403,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 OpensolrAuth.finish(getApplication(), uri)
                 signedIn = prefs.signedIn
                 screen = Screen.Notes
-                withContext(Dispatchers.IO) { runCatching { api.upgradeToDeviceKey() } }
+                withContext(Dispatchers.IO) {
+                    account.settle()
+                    readHeld()
+                    runCatching { api.upgradeToDeviceKey() }
+                }
+                reload()
                 syncNow()
             } catch (e: Exception) {
                 problem = e.message
@@ -394,31 +416,69 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Signing out leaves nothing of the account on the phone: no notes, no index, no search, no session. */
+    private suspend fun readHeld() {
+        val h = db.held()
+        withContext(Dispatchers.Main) { held = h }
+    }
+
+    /** Signing out leaves nothing of the account on the phone; what the index has not got is sent first. */
     fun signOut() {
-        wipe()
+        if (leaveJob?.isActive == true) return
+        leaveJob = viewModelScope.launch(Guard) {
+            var reason: String? = null
+            try {
+                val unsent = withContext(Dispatchers.IO) { db.unsentCount() }
+                if (unsent > 0) {
+                    leaving = Leaving(true, unsent, null)
+                    reason = withContext(Dispatchers.IO) { sync.run() }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reason = e.message
+            }
+            // the session ended on Opensolr meanwhile: that has put the unsent notes away already
+            if (!signedIn) return@launch
+            val left = withContext(Dispatchers.IO) { db.unsentCount() }
+            if (left > 0) leaving = Leaving(false, left, reason) else leave(keepUnsent = true)
+        }
     }
 
+    /** The sign-out given up: the account stays, and so do the notes. */
+    fun stay() { leaveJob?.cancel(); leaving = null; reload() }
+
+    /** Signed out knowing that what could not be sent is lost. */
+    fun signOutAnyway() = leave(keepUnsent = false)
+
+    /** The key of this phone no longer opens the account; a newer one that took its place keeps the session. */
     private fun onSessionEnded() {
-        wipe()
+        if (!signedIn || prefs.email.isNotEmpty()) return
+        keepOpenNote?.invoke()
+        leave(keepUnsent = true)
     }
 
-    private fun wipe() {
+    private fun leave(keepUnsent: Boolean) {
         searchJob?.cancel()
-        db.clearAll()
-        com.opensolr.notes.data.Pics.clear(getApplication())
-        prefs.clearSession()
-        prefs.clearAccountData()
-        index.forget()
-        notes = emptyList()
-        filters = Filters()
-        query = ""
-        hits = null
-        found = emptyList()
-        fresh = null
-        problem = null
+        stopAi()
         signedIn = false
+        leaving = null
+        busy = true
         screen = Screen.Setup
+        viewModelScope.launch(Guard) {
+            try {
+                withContext(Dispatchers.IO) { account.leave(keepUnsent); readHeld() }
+            } finally {
+                notes = emptyList()
+                filters = Filters()
+                query = ""
+                hits = null
+                found = emptyList()
+                fresh = null
+                problem = null
+                linkedNotes = emptySet()
+                busy = false
+            }
+        }
     }
 
     /** search.opensolr.com/<index>: the hosted page, opened with the account's address and 2FA code. */

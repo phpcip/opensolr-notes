@@ -28,13 +28,21 @@ class AppPrefs(context: Context) {
 
     fun clearSession() {
         opened = null
+        // whose notes the phone still holds: read when they are put away
+        if (owner.isNotEmpty()) sp.edit().putString(K_OWNER, owner).apply()
         sp.edit().remove(K_EMAIL).remove(K_KEY).remove(K_DEVICE_KEY).remove(K_CONN).remove(K_INDEX).remove(K_CHOSEN).apply()
     }
 
     /** Everything remembered about the account's index and sync; the app's own settings (haptics, sections) stay. */
     fun clearAccountData() {
-        sp.edit().remove(K_PROTECTED).remove("elevated_index").remove(K_PULL).remove(K_VECTOR).remove("sync_cursor").apply()
+        sp.edit().remove(K_PROTECTED).remove("elevated_index").remove(K_PULL).remove(K_VECTOR).remove("sync_cursor")
+            .remove(K_CONN).remove(K_INDEX).remove(K_CHOSEN).apply()
     }
+
+    /** The account the notes on this phone belong to, known also after its session ended; empty when there are none. */
+    var owner: String
+        get() = sp.getString(K_OWNER, null) ?: email
+        set(v) = sp.edit().putString(K_OWNER, v).apply()
 
     /** This install's id, as Opensolr Photos and Mail have one: the key issued to it is revocable from Account > Devices. */
     val deviceId: String get() = "notes-$installId"
@@ -150,5 +158,6 @@ class AppPrefs(context: Context) {
         private const val K_VECTOR = "vector_allowed"
         private const val K_PROTECTED = "protected_index"
         private const val K_PULL = "last_pull"
+        private const val K_OWNER = "notes_owner"
     }
 }

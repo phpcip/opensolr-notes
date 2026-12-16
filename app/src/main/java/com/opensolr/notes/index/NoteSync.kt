@@ -67,6 +67,8 @@ class NoteSync(private val context: Context) {
 
     /** notes_sync until nothing is left to send and the last page is read; null when all went through, else what failed. */
     private suspend fun sync(name: String, links: Boolean = false): String? {
+        val mine = era
+        if (!prefs.signedIn) return null
         var askLinks = links
         val cursor = prefs.syncCursor.split('|').takeIf { it.size == 2 && it[0] == name }
         var since = cursor?.get(1)?.toLongOrNull() ?: 0L
@@ -97,19 +99,26 @@ class NoteSync(private val context: Context) {
                     return e.message ?: e.javaClass.simpleName
                 }
                 if (page == 0) { nextSince = a.nextSince; took = a.saved.size + a.deleted.size + a.removed.size }
-                // the linked notes came with this answer: not asked for again in this sync
-                if (askLinks) { linked = a.linked; askLinks = false }
-                apply(a, sent)
+                synchronized(gate) {
+                    // the account signed out while this call ran: nothing of the answer is written
+                    if (era != mine) return null
+                    // the linked notes came with this answer: not asked for again in this sync
+                    if (askLinks) { linked = a.linked; askLinks = false }
+                    apply(a, sent)
+                }
                 page++
                 if (!a.more) break
                 mark = a.mark
             }
             // only a sync that read its last page moves the cursor
-            if (nextSince > 0) {
-                since = nextSince
-                prefs.syncCursor = "$name|$nextSince"
+            synchronized(gate) {
+                if (era != mine) return null
+                if (nextSince > 0) {
+                    since = nextSince
+                    prefs.syncCursor = "$name|$nextSince"
+                }
+                prefs.lastPull = System.currentTimeMillis()
             }
-            prefs.lastPull = System.currentTimeMillis()
             if (changes.size < BATCH) return null
             // a full batch that Opensolr took none of would come back the same forever
             if (took == 0) return "Notes not accepted by the index"
@@ -145,6 +154,11 @@ class NoteSync(private val context: Context) {
 
     companion object {
         private val lock = Mutex()
+        /** Held while an answer is written to the phone and while the phone changes accounts: never both. */
+        val gate = Any()
+        /** Raised when the notes of an account leave the phone: a sync started before writes nothing after. */
+        @Volatile private var era = 0
+        fun ended() { era++ }
         private const val DAY_MS = 86_400_000L
         /** A sync wrote, received or dropped a note since the unused pictures were last looked for (kept under [lock]). */
         private var changed = false

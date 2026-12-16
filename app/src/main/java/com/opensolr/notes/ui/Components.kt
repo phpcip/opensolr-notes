@@ -601,6 +601,26 @@ fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> 
     )
 }
 
+/** Something under way that can be given up: what it does, turning until it is done. */
+@Composable
+fun WaitDialog(title: String, text: String, onDismiss: () -> Unit) {
+    val p = LocalPalette.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), color = p.accent, strokeWidth = 3.dp)
+                Text(text, Modifier.padding(start = 16.dp))
+            }
+        },
+        confirmButton = { DialogButton(androidx.compose.ui.res.stringResource(com.opensolr.notes.R.string.cancel), onDismiss) },
+        containerColor = p.paper,
+        titleContentColor = p.ink,
+        textContentColor = p.muted,
+    )
+}
+
 /** The mark of an unread message: a filled accent dot. */
 @Composable
 fun UnreadDot(size: androidx.compose.ui.unit.Dp = 10.dp) {

@@ -42,7 +42,11 @@
     <string name="sync_now">Sync now</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_q">Sign out?</string>
-    <string name="sign_out_text">Your notes stay in the index and on this phone.</string>
+    <string name="sign_out_text">Your notes stay in your index and leave this phone. What is not sent yet is sent first.</string>
+    <plurals name="sign_out_sending"><item quantity="one">Sending %1$d change to your index…</item><item quantity="other">Sending %1$d changes to your index…</item></plurals>
+    <plurals name="sign_out_left"><item quantity="one">%1$d change to your notes could not be sent to your index. If you sign out now, it is lost.</item><item quantity="other">%1$d changes to your notes could not be sent to your index. If you sign out now, they are lost.</item></plurals>
+    <string name="sign_out_anyway">Sign out anyway</string>
+    <plurals name="held_notes"><item quantity="one">%1$d note not sent yet is kept on this phone. Sign in as %2$s to send it.</item><item quantity="other">%1$d notes not sent yet are kept on this phone. Sign in as %2$s to send them.</item></plurals>
     <string name="ai">AI</string>
     <string name="ai_search">Search by meaning</string>
     <string name="ai_search_hint">Words and meaning together, as on search.opensolr.com.</string>

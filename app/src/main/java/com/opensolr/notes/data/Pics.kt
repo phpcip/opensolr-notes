@@ -174,8 +174,14 @@ object Pics {
         }
     }
 
-    /** Signed out: every picture on the phone goes with the notes. */
-    fun clear(c: Context) {
-        kept(c).deleteRecursively(); pending(c).deleteRecursively(); cache.evictAll()
+    /** Signed out: the pictures on the phone go with the notes, but those of [held] notes wait with them, to be sent together. */
+    fun clear(c: Context, held: Set<String>) {
+        for (id in held) {
+            val wait = File(pending(c), "$id.jpg")
+            if (!wait.isFile) File(kept(c), "$id.jpg").takeIf { it.isFile }?.renameTo(wait)
+        }
+        kept(c).deleteRecursively()
+        pending(c).listFiles().orEmpty().forEach { if (it.name.removeSuffix(".jpg") !in held) it.delete() }
+        cache.evictAll()
     }
 }

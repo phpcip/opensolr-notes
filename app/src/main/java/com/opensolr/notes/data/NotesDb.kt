@@ -23,7 +23,7 @@ data class Note(
 }
 
 /** The notes on this phone: every note the account has, written here first and sent to the index after. */
-class NotesDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "notes.db", null, 3) {
+class NotesDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "notes.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -43,6 +43,7 @@ class NotesDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "
         db.execSQL("CREATE INDEX note_created ON note(deleted, created_at DESC)")
         db.execSQL("CREATE INDEX note_synced ON note(synced)")
         db.execSQL("CREATE TABLE known (id TEXT PRIMARY KEY)")
+        db.execSQL(HELD)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -56,6 +57,8 @@ class NotesDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "
             db.execSQL("CREATE TABLE known (id TEXT PRIMARY KEY)")
             db.execSQL("INSERT OR IGNORE INTO known SELECT id FROM note WHERE synced = 1")
         }
+        // 4: what a session that ended left unsent
+        if (oldVersion < 4) db.execSQL(HELD)
     }
 
     /** The order of the list as an index, made once, with all a page needs to know which of its rows changed: without it the list only comes slower. */
@@ -146,6 +149,12 @@ class NotesDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "
         /** Places start here and are spaced GAP apart: room to move above the first one and between any two. */
         private const val BASE = 1L shl 40
         private const val GAP = 1L shl 20
+        /** Unsent changes of an account whose session ended, out of sight until that account signs in again. */
+        private const val HELD = """CREATE TABLE held (
+            owner TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, category TEXT NOT NULL,
+            created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL, position INTEGER NOT NULL,
+            known INTEGER NOT NULL, PRIMARY KEY (owner, id)
+        )"""
     }
 
     fun count(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM note WHERE deleted = 0", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
@@ -224,13 +233,56 @@ class NotesDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "
     }
 
     /** Every picture the notes on this phone show (deleted ones not yet sent included: their pictures are still theirs). */
-    fun picIds(): Set<String> = readableDatabase.rawQuery("SELECT text FROM note WHERE text LIKE '%pic:%'", null).use { c ->
+    fun picIds(): Set<String> = picsOf("note") + heldPicIds()
+
+    /** The pictures of the notes that wait for their account. */
+    fun heldPicIds(): Set<String> = picsOf("held")
+
+    private fun picsOf(table: String): Set<String> = readableDatabase.rawQuery("SELECT text FROM $table WHERE text LIKE '%pic:%'", null).use { c ->
         buildSet { while (c.moveToNext()) addAll(Pics.idsIn(c.getString(0) ?: "")) }
     }
 
-    fun clearAll() {
-        writableDatabase.delete("note", null, null)
-        writableDatabase.delete("known", null, null)
+    /** The changes the index has not got: notes written, edited, moved or deleted here. */
+    fun unsentCount(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM note WHERE synced = 0", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+
+    /** No note of the account stays in the app; its unsent changes are held for [owner], or go too when that is empty. */
+    fun clearAll(owner: String) {
+        val w = writableDatabase
+        w.beginTransaction()
+        try {
+            if (owner.isNotEmpty()) w.execSQL(
+                "INSERT OR REPLACE INTO held (owner, id, title, text, category, created_at, updated_at, deleted, position, known) " +
+                    "SELECT ?, id, title, text, category, created_at, updated_at, deleted, position, id IN (SELECT id FROM known) FROM note WHERE synced = 0",
+                arrayOf(owner),
+            )
+            w.delete("note", null, null)
+            w.delete("known", null, null)
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+    }
+
+    /** The changes held for [owner] are notes of the app again, for the next sync to send. */
+    fun takeBack(owner: String) {
+        val w = writableDatabase
+        w.beginTransaction()
+        try {
+            w.execSQL(
+                "INSERT OR IGNORE INTO note (id, title, text, category, created_at, updated_at, synced, deleted, position) " +
+                    "SELECT id, title, text, category, created_at, updated_at, 0, deleted, position FROM held WHERE owner = ?", arrayOf(owner),
+            )
+            w.execSQL("INSERT OR IGNORE INTO known (id) SELECT id FROM held WHERE owner = ? AND known = 1", arrayOf(owner))
+            w.delete("held", "owner = ?", arrayOf(owner))
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+    }
+
+    /** The accounts with notes held here, and how many each has. */
+    fun held(): List<Pair<String, Int>> = readableDatabase.rawQuery("SELECT owner, COUNT(*) FROM held WHERE deleted = 0 GROUP BY owner ORDER BY owner", null).use { c ->
+        buildList { while (c.moveToNext()) add(c.getString(0) to c.getInt(1)) }
     }
 
     /** Of [ids], the notes the index has had. */

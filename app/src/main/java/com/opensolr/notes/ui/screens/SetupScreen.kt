@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.opensolr.notes.R
@@ -36,6 +37,10 @@ fun SetupScreen(vm: AppViewModel) {
         Text(stringResource(R.string.setup_body), style = MaterialTheme.typography.bodyMedium, color = p.muted)
         Spacer(Modifier.height(24.dp))
         AccentButton(stringResource(R.string.sign_in), onClick = { vm.startSignIn(context) }, modifier = Modifier.fillMaxWidth(), icon = R.drawable.ic_tool_signin)
+        vm.held.forEach { (owner, count) ->
+            Spacer(Modifier.height(16.dp))
+            Notice(pluralStringResource(R.plurals.held_notes, count, count, owner))
+        }
         vm.problem?.let {
             Spacer(Modifier.height(16.dp))
             Notice(it)
