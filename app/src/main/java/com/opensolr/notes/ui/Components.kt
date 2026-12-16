@@ -63,7 +63,8 @@ fun rememberPress(): Press {
     val source = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val down by source.collectIsPressedAsState()
     var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(down) {
+    // nothing waits on a button nobody touched
+    if (down || shown) androidx.compose.runtime.LaunchedEffect(down) {
         if (down) shown = true else { kotlinx.coroutines.delay(PRESS_HOLD_MS); shown = false }
     }
     return Press(source, shown)
@@ -330,8 +331,11 @@ private const val EM_OPEN = "\uE000"
 private const val EM_CLOSE = "\uE001"
 private val HTML_TAG = Regex("</?[A-Za-z][A-Za-z0-9-]*(\\s[^<>]*)?/?>")
 
+/** One for every row, used only while the screen is composed (the main thread). */
+private val dateFormat = SimpleDateFormat("EEE, dd MMM. yyyy - HH:mm:ss", Locale.US)
+
 /** Every date the app shows: mm/dd/yyyy hh:mm:ss. */
-fun fmtDate(ms: Long): String = if (ms <= 0) "" else SimpleDateFormat("EEE, dd MMM. yyyy - HH:mm:ss", Locale.US).format(Date(ms))
+fun fmtDate(ms: Long): String = if (ms <= 0) "" else dateFormat.apply { timeZone = java.util.TimeZone.getDefault() }.format(Date(ms))
 
 fun fmtSize(bytes: Long): String = when {
     bytes >= 1_048_576 -> String.format(Locale.US, "%.1f MB", bytes / 1_048_576.0)

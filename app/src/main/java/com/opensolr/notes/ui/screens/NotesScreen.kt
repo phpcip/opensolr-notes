@@ -169,7 +169,7 @@ fun NotesScreen(vm: AppViewModel) {
                 LazyColumn(Modifier.fillMaxSize().dragSelect(resultState, idAt = { found.getOrNull(it - firstHit)?.first?.id }, onStart = dragStart, onRange = dragRange, onEnd = dragEnd), state = resultState, contentPadding = sides()) {
                     if (found.isEmpty() && !vm.searching) item { Empty(stringResource(R.string.no_results)) }
                     // AI Hints, as on the hosted search page: an answer to the search from the notes it found
-                    if (aiCard) item(key = "ai") {
+                    if (aiCard) item(key = "ai", contentType = "ai") {
                         AiHintsCard(vm.aiText, vm.aiRunning, onAsk = { vm.askAi() }, onClose = { vm.stopAi() })
                     }
                     items(found, key = { it.first.id }) { (note, snippet) ->
@@ -238,7 +238,6 @@ fun NotesScreen(vm: AppViewModel) {
                                 .graphicsLayer { translationY = if (isDragged) dragOffset - 2.dp.toPx() else 0f; shadowElevation = if (isDragged) 12f else 0f },
                         ) {
                             SwipeRow(
-                                note = note,
                                 onDelete = { confirmDelete = note.id },
                             ) {
                                 NoteRow(vm, note, null, onOpen = { if (selected.isNotEmpty()) pick(note.id) else vm.open(note.id) }, picked = note.id in selected, linked = note.id in vm.linkedNotes) {
@@ -357,8 +356,7 @@ private fun FilterRow(vm: AppViewModel) {
  * the armed point asks to delete, anything less springs back and does nothing.
  */
 @Composable
-private fun SwipeRow(note: NoteLine, onDelete: () -> Unit, content: @Composable () -> Unit) {
-    androidx.compose.runtime.key(note.id) {
+private fun SwipeRow(onDelete: () -> Unit, content: @Composable () -> Unit) {
     val p = LocalPalette.current
     val view = LocalView.current
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -416,7 +414,6 @@ private fun SwipeRow(note: NoteLine, onDelete: () -> Unit, content: @Composable 
             }
         }
         Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToInt(), 0) }.background(p.paper)) { content() }
-    }
     }
 }
 
