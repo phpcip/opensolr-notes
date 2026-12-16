@@ -38,6 +38,7 @@
     <string name="sign_out_text">メモはインデックスに残り、この端末からは消えます。未送信の変更は先に送信します。</string>
     <plurals name="sign_out_sending"><item quantity="other">%1$d 件の変更をインデックスに送信しています…</item></plurals>
     <plurals name="sign_out_left"><item quantity="other">メモの変更 %1$d 件をインデックスに送信できませんでした。今サインアウトすると失われます。</item></plurals>
+    <string name="no_connection">Opensolr に接続できません。インターネット接続を確認してください。</string>
     <string name="sign_out_anyway">それでもサインアウト</string>
     <plurals name="held_notes"><item quantity="other">未送信のメモ %1$d 件がこの端末に保存されています。送信するには %2$s でサインインしてください。</item></plurals>
     <string name="ai">AI</string>

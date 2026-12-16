@@ -38,6 +38,7 @@
     <string name="sign_out_text">Tes notes restent dans l’index et quittent ce téléphone. Ce qui n’est pas encore envoyé l’est d’abord.</string>
     <plurals name="sign_out_sending"><item quantity="one">Envoi de %1$d modification vers ton index…</item><item quantity="other">Envoi de %1$d modifications vers ton index…</item></plurals>
     <plurals name="sign_out_left"><item quantity="one">%1$d modification de tes notes n’a pas pu être envoyée vers ton index. Si tu te déconnectes maintenant, elle est perdue.</item><item quantity="other">%1$d modifications de tes notes n’ont pas pu être envoyées vers ton index. Si tu te déconnectes maintenant, elles sont perdues.</item></plurals>
+    <string name="no_connection">Pas de connexion à Opensolr. Vérifie la connexion internet.</string>
     <string name="sign_out_anyway">Se déconnecter quand même</string>
     <plurals name="held_notes"><item quantity="one">%1$d note pas encore envoyée est gardée sur ce téléphone. Connecte-toi en tant que %2$s pour l’envoyer.</item><item quantity="other">%1$d notes pas encore envoyées sont gardées sur ce téléphone. Connecte-toi en tant que %2$s pour les envoyer.</item></plurals>
     <string name="ai">IA</string>

@@ -45,6 +45,7 @@ import com.opensolr.notes.data.NotesDb
 import com.opensolr.notes.data.TextFile
 import com.opensolr.notes.index.NoteSync
 import com.opensolr.notes.net.SignInRequiredException
+import com.opensolr.notes.net.said
 import com.opensolr.notes.ui.DialogButton
 import com.opensolr.notes.ui.Dock
 import com.opensolr.notes.ui.Haptics
@@ -160,7 +161,7 @@ fun TextScreen(source: TextActivity.Source, onClose: () -> Unit) {
             r.onSuccess { (id, problem) ->
                 noteId = id
                 if (problem == null) { info = savedNotes; error = null } else error = problem
-            }.onFailure { error = if (it is SignInRequiredException) signIn else it.message ?: saveFailed }
+            }.onFailure { error = if (it is SignInRequiredException) signIn else it.said(context) }
         }
     }
     fun leave() { if (dirty) askLeave = true else onClose() }

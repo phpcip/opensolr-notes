@@ -38,6 +38,7 @@
     <string name="sign_out_text">笔记会保留在索引中，并从这部手机上移除。尚未发送的内容会先发送。</string>
     <plurals name="sign_out_sending"><item quantity="other">正在将 %1$d 处更改发送到你的索引…</item></plurals>
     <plurals name="sign_out_left"><item quantity="other">有 %1$d 处笔记更改未能发送到你的索引。如果现在退出登录，这些更改将丢失。</item></plurals>
+    <string name="no_connection">无法连接到 Opensolr。请检查网络连接。</string>
     <string name="sign_out_anyway">仍然退出登录</string>
     <plurals name="held_notes"><item quantity="other">有 %1$d 条尚未发送的笔记保留在这部手机上。请以 %2$s 登录以发送。</item></plurals>
     <string name="ai">AI</string>

@@ -7,6 +7,7 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.opensolr.notes.net.OpensolrApi
+import com.opensolr.notes.net.said
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -78,7 +79,7 @@ object Pics {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return@withLock e.message ?: e.javaClass.simpleName
+                return@withLock e.said(c)
             }
             val to = File(kept(c), f.name)
             if (!f.renameTo(to)) { f.copyTo(to, overwrite = true); f.delete() }

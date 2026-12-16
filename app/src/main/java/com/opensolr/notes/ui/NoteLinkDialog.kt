@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.opensolr.notes.R
 import com.opensolr.notes.net.OpensolrApi
+import com.opensolr.notes.net.said
 import com.opensolr.notes.ui.theme.LocalPalette
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -62,7 +63,7 @@ fun NoteLinkDialog(vm: AppViewModel, noteId: String, onDismiss: () -> Unit) {
     val copied = stringResource(R.string.link_copied)
 
     LaunchedEffect(noteId) {
-        runCatching { vm.noteLinks(noteId) }.onSuccess { links = it }.onFailure { error = it.message }
+        runCatching { vm.noteLinks(noteId) }.onSuccess { links = it }.onFailure { error = it.said(context) }
         busy = false
     }
 
@@ -127,7 +128,7 @@ fun NoteLinkDialog(vm: AppViewModel, noteId: String, onDismiss: () -> Unit) {
                                 links = if (list.any { it.url == url }) list else listOf(OpensolrApi.NoteLink(url.substringAfterLast('/'), url, write, if (days > 0) System.currentTimeMillis() / 1000 + days * 86400L else 0, false, System.currentTimeMillis() / 1000)) + list
                                 copy(url)
                             }
-                            .onFailure { error = it.message }
+                            .onFailure { error = it.said(context) }
                         busy = false
                     }
                 }, accent = true)
@@ -165,7 +166,7 @@ fun NoteLinkDialog(vm: AppViewModel, noteId: String, onDismiss: () -> Unit) {
                     removing = null
                     busy = true
                     scope.launch {
-                        runCatching { vm.noteLinkRemove(noteId, l.token) }.onSuccess { links = it; if (made == l.url) made = null }.onFailure { error = it.message }
+                        runCatching { vm.noteLinkRemove(noteId, l.token) }.onSuccess { links = it; if (made == l.url) made = null }.onFailure { error = it.said(context) }
                         busy = false
                     }
                 }, accent = true)
@@ -204,7 +205,7 @@ fun NoteLinksZone(vm: AppViewModel) {
     var revoking by remember { mutableStateOf<OpensolrApi.NoteLink?>(null) }
     val copied = stringResource(R.string.link_copied)
     LaunchedEffect(Unit) {
-        runCatching { vm.noteLinks("") }.onSuccess { links = it }.onFailure { error = it.message }
+        runCatching { vm.noteLinks("") }.onSuccess { links = it }.onFailure { error = it.said(context) }
         busy = false
     }
     val titles = remember(links) { vm.db.byIds(links.map { it.noteId }.distinct()) }
@@ -249,7 +250,7 @@ fun NoteLinksZone(vm: AppViewModel) {
                     revoking = null
                     busy = true
                     scope.launch {
-                        runCatching { vm.noteLinkRemove("", l.token) }.onSuccess { links = it }.onFailure { error = it.message }
+                        runCatching { vm.noteLinkRemove("", l.token) }.onSuccess { links = it }.onFailure { error = it.said(context) }
                         busy = false
                     }
                 }, accent = true)

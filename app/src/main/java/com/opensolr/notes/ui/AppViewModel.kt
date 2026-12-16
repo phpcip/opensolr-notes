@@ -20,6 +20,7 @@ import com.opensolr.notes.net.OpensolrApi
 import com.opensolr.notes.net.SelfUpdate
 import com.opensolr.notes.net.SignInRequiredException
 import com.opensolr.notes.net.UpdateCheck
+import com.opensolr.notes.net.said
 import com.opensolr.notes.search.AiPrompt
 import com.opensolr.notes.search.Filters
 import com.opensolr.notes.search.Hit
@@ -187,7 +188,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                problem = e.message
+                problem = e.said(getApplication())
             } finally {
                 searching = false
             }
@@ -225,7 +226,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                problem = e.message
+                problem = e.said(getApplication())
             } finally {
                 searching = false
             }
@@ -261,7 +262,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 prefs.vectorAllowed = false
                 aiText = ctx.getString(R.string.ai_off_plan)
             } catch (e: Exception) {
-                aiText = e.message ?: e.javaClass.simpleName
+                aiText = e.said(ctx)
             } finally {
                 if (aiJob === me) aiRunning = false
             }
@@ -359,7 +360,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                problem = e.message
+                problem = e.said(getApplication())
             }
         }
     }
@@ -382,7 +383,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                problem = e.message
+                problem = e.said(getApplication())
             } finally {
                 syncing = false
                 pulled = false
@@ -411,7 +412,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 reload()
                 syncNow()
             } catch (e: Exception) {
-                problem = e.message
+                problem = e.said(getApplication())
             }
         }
     }
@@ -435,7 +436,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                reason = e.message
+                reason = e.said(getApplication())
             }
             // the session ended on Opensolr meanwhile: that has put the unsent notes away already
             if (!signedIn) return@launch

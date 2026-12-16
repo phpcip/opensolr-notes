@@ -6,6 +6,7 @@ import com.opensolr.notes.data.NotesDb
 import com.opensolr.notes.net.IndexConnection
 import com.opensolr.notes.net.IndexMissingException
 import com.opensolr.notes.net.OpensolrApi
+import com.opensolr.notes.net.said
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -96,7 +97,7 @@ class NoteSync(private val context: Context) {
                 } catch (e: IndexMissingException) {
                     throw e
                 } catch (e: Exception) {
-                    return e.message ?: e.javaClass.simpleName
+                    return e.said(context)
                 }
                 if (page == 0) { nextSince = a.nextSince; took = a.saved.size + a.deleted.size + a.removed.size }
                 synchronized(gate) {
