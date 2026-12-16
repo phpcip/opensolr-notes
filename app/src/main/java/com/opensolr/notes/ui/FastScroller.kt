@@ -36,7 +36,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -104,53 +103,55 @@ fun BoxScope.FastScroller(state: LazyListState, index: ScrollIndex, minItems: In
     var lastInto by remember { mutableFloatStateOf(0f) }
     var job by remember { mutableStateOf<Job?>(null) }
     val indexNow by rememberUpdatedState(index)
-    val learned = remember { mutableStateMapOf<Boolean, Float>() }
+    // The average height of a row and of a heading, 0 = none seen yet: as it is learned, and as it was when the list last rested.
+    val learned = remember { FloatArray(2) }
+    val average = remember { FloatArray(2) }
     // The exact height of every row once it has been on screen (the answer card, a group head, a stacked
     // conversation all differ): the thumb is placed from real heights wherever they are known, and only the
     // rows never seen yet are guessed from the averages.
-    val sizes = remember(index) { mutableStateMapOf<Int, Float>() }
+    val sizes = remember(index) { FloatArray(index.labels.size) }
+    // Plain numbers, written as the rows come on screen; [known] counts the times the list rested with new ones,
+    // and only then is the map made again, so the thumb never jumps under the finger.
+    var known by remember { mutableIntStateOf(0) }
+    val news = remember { BooleanArray(1) }
+    fun rested() { if (news[0]) { news[0] = false; learned.copyInto(average); known++ } }
+    val moving = dragging || state.isScrollInProgress
     LaunchedEffect(state, index) {
         snapshotFlow { state.layoutInfo.visibleItemsInfo }.collect { items ->
             val heads = indexNow.heads
             items.forEach { item ->
                 val h = item.size.toFloat()
-                if (h <= 0f || item.index >= heads.size) return@forEach
-                if (sizes[item.index] != h) sizes[item.index] = h
-                val heading = heads[item.index]
-                val old = learned[heading]
-                learned[heading] = if (old == null) h else old * 0.9f + h * 0.1f
+                if (h <= 0f || item.index >= minOf(heads.size, sizes.size)) return@forEach
+                if (sizes[item.index] != h) { sizes[item.index] = h; news[0] = true }
+                val kind = if (heads[item.index]) 1 else 0
+                learned[kind] = if (learned[kind] == 0f) h else learned[kind] * 0.9f + h * 0.1f
             }
+            if (!dragging && !state.isScrollInProgress) rested()
         }
     }
+    LaunchedEffect(moving) { if (!moving) rested() }
     val n = index.labels.size
     // The thumb stays a while after the list stops, so it is there to grab again.
-    val active = dragging || state.isScrollInProgress
     var linger by remember { mutableStateOf(false) }
-    LaunchedEffect(active) { if (active) linger = true else { kotlinx.coroutines.delay(SCROLLER_LINGER_MS); linger = false } }
-    val alpha by animateFloatAsState(
+    LaunchedEffect(moving) { if (moving) linger = true else { kotlinx.coroutines.delay(SCROLLER_LINGER_MS); linger = false } }
+    val alpha = animateFloatAsState(
         targetValue = if (dragging || linger) 1f else 0f,
         animationSpec = tween(durationMillis = if (dragging) 0 else 450),
         label = "fastScrollerAlpha",
     )
+    val there by remember { derivedStateOf { alpha.value > 0.05f } }
     // A list that fits the screen has nothing to scroll to.
     if (n < minItems || !(state.canScrollForward || state.canScrollBackward)) return
 
-    // The averages stay frozen while the list moves or is dragged, so the thumb never jumps under the finger.
-    var heights by remember { mutableStateOf<Map<Boolean, Float>>(emptyMap()) }
-    val learnedNow = learned.toMap()
-    val moving = dragging || state.isScrollInProgress
-    LaunchedEffect(learnedNow, moving) { if (!moving) heights = learnedNow }
-    val sizesNow = sizes.toMap()
     val density = LocalDensity.current
-    val rowPx = heights[false] ?: with(density) { 72.dp.toPx() }
-    val headPx = heights[true] ?: with(density) { 40.dp.toPx() }
-
-    val tops = remember(index, n, rowPx, headPx, sizesNow) {
+    val rowPx = remember(index, known, density) { if (average[0] > 0f) average[0] else with(density) { 72.dp.toPx() } }
+    val tops = remember(index, known, density) {
+        val headPx = if (average[1] > 0f) average[1] else with(density) { 40.dp.toPx() }
         val out = FloatArray(n + 1)
         var y = 0f
         for (i in 0 until n) {
             out[i] = y
-            y += sizesNow[i] ?: if (index.heads[i]) headPx else rowPx
+            y += if (sizes[i] > 0f) sizes[i] else if (index.heads[i]) headPx else rowPx
         }
         out[n] = y
         out
@@ -158,13 +159,14 @@ fun BoxScope.FastScroller(state: LazyListState, index: ScrollIndex, minItems: In
     // Where each title starts: a heading, or the first row of a new title in a flat list.
     val starts = remember(index, n) { BooleanArray(n) { i -> index.heads[i] || (i > 0 && index.labels[i] != index.labels[i - 1]) } }
 
-    val viewportPx = state.layoutInfo.viewportSize.height.toFloat()
+    // through derived state: composed again when the height of the list changes, not at every frame of a scroll
+    val viewportPx by remember(state) { derivedStateOf { state.layoutInfo.viewportSize.height.toFloat() } }
     val scrollablePx = (tops[n] - viewportPx).coerceAtLeast(1f)
     val topsNow by rememberUpdatedState(tops)
     val startsNow by rememberUpdatedState(starts)
     val scrollableNow by rememberUpdatedState(scrollablePx)
     val rowNow by rememberUpdatedState(rowPx)
-    val fraction by remember(state) {
+    val fraction = remember(state) {
         derivedStateOf {
             val map = topsNow
             val last = map.size - 2
@@ -218,21 +220,21 @@ fun BoxScope.FastScroller(state: LazyListState, index: ScrollIndex, minItems: In
         // As in Opensolr Photos: while it shows, the whole right strip takes the finger; hidden, it takes nothing, so a
         // swipe from the edge reaches the row. At the very top only the thumb takes it, leaving pull-to-refresh alone.
         // One gesture area whose shape changes, never a new one, so a drag in progress is never cut off.
-        val thumbTop = travelPx * fraction
+        val thumbTop = { travelPx * fraction.value }
         // Only the thumb itself takes the finger here: the rows keep their drag grip at the right edge for reordering
         val strip = false
-        val boxTop = if (strip) 0f else thumbTop
-        val topNow by androidx.compose.runtime.rememberUpdatedState(boxTop)
-        if (alpha > 0.05f || dragging) Box(
-            Modifier.align(Alignment.TopEnd).offset { IntOffset(0, boxTop.roundToInt()) }.width(TRACK)
+        // where the area was last put: what the finger's position in it counts from
+        val placed = remember { FloatArray(1) }
+        if (there || dragging) Box(
+            Modifier.align(Alignment.TopEnd).offset { placed[0] = if (strip) 0f else thumbTop(); IntOffset(0, placed[0].roundToInt()) }.width(TRACK)
                 .then(if (strip) Modifier.fillMaxHeight() else Modifier.height(THUMB))
                 .pointerInput(travelPx) {
                     try {
                         detectVerticalDragGestures(
-                            onDragStart = { o -> dragging = true; aimed = -1; Haptics.tick(view, false); aimAt(topNow + o.y) },
+                            onDragStart = { o -> dragging = true; aimed = -1; Haptics.tick(view, false); aimAt(placed[0] + o.y) },
                             onDragEnd = { dragging = false; aimed = -1 },
                             onDragCancel = { dragging = false; aimed = -1 },
-                            onVerticalDrag = { change, _ -> change.consume(); aimAt(topNow + change.position.y) },
+                            onVerticalDrag = { change, _ -> change.consume(); aimAt(placed[0] + change.position.y) },
                         )
                     } finally {
                         dragging = false
@@ -240,10 +242,8 @@ fun BoxScope.FastScroller(state: LazyListState, index: ScrollIndex, minItems: In
                     }
                 },
         )
-        Thumb(thumbTop, alpha, dragging)
-        if (dragging && aimed >= 0) {
-            Bubble(index.labels.getOrNull(aimed).orEmpty(), (travelPx * fraction - liftPx).coerceAtLeast(0f))
-        }
+        Thumb(thumbTop, { alpha.value }, dragging)
+        if (dragging) Bubble({ if (aimed >= 0) indexNow.labels.getOrNull(aimed).orEmpty() else "" }, { (thumbTop() - liftPx).coerceAtLeast(0f) })
     }
 }
 
@@ -320,22 +320,22 @@ fun BoxScope.FastScroller(state: ScrollState, marks: ScrollMarks, minScreens: Fl
                 }
             },
         )
-        Thumb(thumbY, alpha, dragging)
+        Thumb({ thumbY }, { alpha }, dragging)
         if (dragging) {
             val title = titleAt(px)
-            if (title.isNotBlank()) Bubble(title, (thumbY - liftPx).coerceAtLeast(0f))
+            if (title.isNotBlank()) Bubble({ title }, { (thumbY - liftPx).coerceAtLeast(0f) })
         }
     }
 }
 
 @Composable
-private fun BoxScope.Thumb(y: Float, alpha: Float, dragging: Boolean) {
+private fun BoxScope.Thumb(y: () -> Float, alpha: () -> Float, dragging: Boolean) {
     val p = LocalPalette.current
     // A wide handle with up and down marks, as in Google Photos: easy to find and to hold.
     val mark = if (dragging) p.onAccentFill else p.paper
     Box(
-        Modifier.align(Alignment.TopEnd).offset { IntOffset(0, y.roundToInt()) }
-            .padding(end = 4.dp).size(width = THUMB_WIDTH, height = THUMB).alpha(alpha)
+        Modifier.align(Alignment.TopEnd).offset { IntOffset(0, y().roundToInt()) }
+            .padding(end = 4.dp).size(width = THUMB_WIDTH, height = THUMB).graphicsLayer { this.alpha = alpha(); clip = true }
             .background(if (dragging) p.accentFill else p.ink, Corner)
             .border(1.dp, if (dragging) p.accentFill else p.paper, Corner),
         contentAlignment = Alignment.Center,
@@ -351,11 +351,12 @@ private fun BoxScope.Thumb(y: Float, alpha: Float, dragging: Boolean) {
 }
 
 @Composable
-private fun BoxScope.Bubble(text: String, y: Float) {
+private fun BoxScope.Bubble(title: () -> String, y: () -> Float) {
+    val text = title()
     if (text.isBlank()) return
     val p = LocalPalette.current
     Box(
-        Modifier.align(Alignment.TopEnd).offset { IntOffset(0, y.roundToInt()) }
+        Modifier.align(Alignment.TopEnd).offset { IntOffset(0, y().roundToInt()) }
             .padding(end = TRACK + 4.dp).widthIn(max = LABEL_ROOM - TRACK - 8.dp)
             .background(p.accentFill, Corner).padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
