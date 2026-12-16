@@ -30,6 +30,7 @@ import com.opensolr.notes.R
 import com.opensolr.notes.data.Note
 import com.opensolr.notes.data.NoteText
 import java.io.File
+import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -62,6 +63,25 @@ object NoteExport {
         kotlinx.coroutines.runBlocking { com.opensolr.notes.data.Pics.bytes(context, com.opensolr.notes.net.OpensolrApi(prefs), prefs.indexName, id) }
     }.getOrNull()
 
+    /** The marks over the pieces of a text, asked from its first piece to its last: each is taken up where it starts and let go where it ends, never looked for again. */
+    private class Over<T>(private val marks: List<AnnotatedString.Range<T>>) {
+        private val byStart = marks.indices.sortedBy { marks[it].start }
+        private var next = 0
+        private val on = java.util.BitSet()
+
+        /** The marks that hold the whole piece from [a] to [z], in their own order. */
+        fun at(a: Int, z: Int): List<AnnotatedString.Range<T>> {
+            while (next < byStart.size && marks[byStart[next]].start <= a) on.set(byStart[next++])
+            val out = ArrayList<AnnotatedString.Range<T>>()
+            var i = on.nextSetBit(0)
+            while (i >= 0) {
+                if (marks[i].end >= z) out.add(marks[i]) else on.clear(i)
+                i = on.nextSetBit(i + 1)
+            }
+            return out
+        }
+    }
+
     /** The note's lines, each a list of stretches cut where a mark starts or ends. */
     private fun lines(shown: AnnotatedString): List<List<Seg>> {
         val text = shown.text
@@ -78,17 +98,18 @@ object NoteExport {
         val out = ArrayList<List<Seg>>()
         var line = ArrayList<Seg>()
         val list = cuts.toList()
+        val spansOver = Over(shown.spanStyles); val urlsOver = Over(urls); val boxesOver = Over(boxes); val picsOver = Over(pics)
         for (n in 0 until list.size - 1) {
             val a = list[n]; val z = list[n + 1]
             if (a >= z) continue
             val piece = text.substring(a, z)
             if (piece == "\n") { out.add(line); line = ArrayList(); continue }
-            val box = boxes.firstOrNull { it.start <= a && it.end >= z }
+            val box = boxesOver.at(a, z).firstOrNull()
             if (box != null) { line.add(Seg("", box = text[a] == Marks.BOX_ON)); continue }
-            val pic = pics.firstOrNull { it.start <= a && it.end >= z }
+            val pic = picsOver.at(a, z).firstOrNull()
             if (pic != null) { line.add(Seg("", pic = pic.item.substringBefore('|'), picSize = pic.item.split('|').getOrNull(3)?.toIntOrNull() ?: 0)); continue }
-            var seg = Seg(piece, link = urls.firstOrNull { it.start <= a && it.end >= z }?.item)
-            shown.spanStyles.filter { it.start <= a && it.end >= z }.forEach { r ->
+            var seg = Seg(piece, link = urlsOver.at(a, z).firstOrNull()?.item)
+            spansOver.at(a, z).forEach { r ->
                 val st = r.item
                 if (st.fontWeight == FontWeight.Bold) seg = seg.copy(b = true)
                 if (st.fontStyle == FontStyle.Italic) seg = seg.copy(i = true)
@@ -120,8 +141,10 @@ object NoteExport {
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-    fun html(context: Context, note: Note): ByteArray {
+    /** Written as it is made, so only one picture of the note is in memory at a time. */
+    fun html(context: Context, note: Note, out: OutputStream) {
         val sb = StringBuilder()
+        fun send() { out.write(sb.toString().toByteArray()); sb.setLength(0) }
         sb.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>")
             .append(esc(note.shownTitle)).append("</title><style>")
             .append("body{margin:0;padding:32px 24px;background:#fff;color:#111}.note,.note-title{max-width:860px;margin:0 auto}")
@@ -140,7 +163,11 @@ object NoteExport {
                 if (s.pic != null) {
                     val b = picBytes(context, s.pic)
                     val sized = s.picSize in 10..99
-                    sb.append(if (b == null) "[image]" else "<img src=\"data:image/jpeg;base64," + android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP) + "\" alt=\"\"" + (if (sized) " class=\"s\" style=\"width:${s.picSize}%\"" else "") + ">")
+                    if (b == null) { sb.append("[image]"); return@forEach }
+                    sb.append("<img src=\"data:image/jpeg;base64,")
+                    send()
+                    out.write(android.util.Base64.encode(b, android.util.Base64.NO_WRAP))
+                    sb.append("\" alt=\"\"" + (if (sized) " class=\"s\" style=\"width:${s.picSize}%\"" else "") + ">")
                     return@forEach
                 }
                 var open = ""; var close = ""
@@ -158,7 +185,7 @@ object NoteExport {
             }
         }
         sb.append("</div></body></html>")
-        return sb.toString().toByteArray()
+        send()
     }
 
     /** A span that sets one face of the bundled font (regular, bold, italic, bold italic) on its text. */
@@ -168,7 +195,7 @@ object NoteExport {
     }
 
     /** A4 pages drawn with the note's own font, marks and boxes, the text broken into lines as it fits the page. */
-    fun pdf(context: Context, note: Note): ByteArray {
+    fun pdf(context: Context, note: Note, out: OutputStream) {
         val faces = listOf(R.font.jetbrains_mono_regular, R.font.jetbrains_mono_bold, R.font.jetbrains_mono_italic, R.font.jetbrains_mono_bold_italic)
             .map { runCatching { ResourcesCompat.getFont(context, it) }.getOrNull() ?: Typeface.MONOSPACE }
         val accent = 0xFFC05520.toInt()
@@ -238,18 +265,17 @@ object NoteExport {
             page++
             if (layout.lineCount == 0) break
         }
-        val out = java.io.ByteArrayOutputStream()
         doc.writeTo(out)
         doc.close()
-        return out.toByteArray()
     }
 
     private fun x(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     /** A Word document: a paragraph per line, runs with the note's marks, the checklist as Word checkboxes that tick. */
-    fun docx(context: Context, note: Note): ByteArray {
+    fun docx(context: Context, note: Note, out: OutputStream) {
         val links = ArrayList<String>()
-        val media = ArrayList<ByteArray>()
+        // the pictures by their ids: each is read again when it is written, so only one is in memory at a time
+        val media = ArrayList<String>()
         val body = StringBuilder()
         if (note.title.isNotBlank()) {
             body.append("<w:p><w:pPr><w:spacing w:after=\"240\"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val=\"40\"/><w:szCs w:val=\"40\"/></w:rPr><w:t xml:space=\"preserve\">")
@@ -276,7 +302,7 @@ object NoteExport {
                     val cx = if (s.picSize in 10..99) 6120130L * s.picSize / 100 else minOf(6120130L, o.outWidth * 9525L)
                     val cy = cx * o.outHeight / o.outWidth
                     val k = media.size
-                    media.add(b)
+                    media.add(s.pic)
                     body.append("<w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"$cx\" cy=\"$cy\"/>")
                         .append("<wp:docPr id=\"${k + 1}\" name=\"Picture ${k + 1}\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">")
                         .append("<pic:pic><pic:nvPicPr><pic:cNvPr id=\"${k + 1}\" name=\"p$k.jpeg\"/><pic:cNvPicPr/></pic:nvPicPr>")
@@ -321,12 +347,13 @@ object NoteExport {
             "word/styles.xml" to "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Consolas\" w:hAnsi=\"Consolas\" w:cs=\"Consolas\" w:eastAsia=\"MS Gothic\"/><w:color w:val=\"111111\"/><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"0\" w:line=\"360\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style></w:styles>",
             "word/document.xml" to doc,
         )
-        val out = java.io.ByteArrayOutputStream()
-        ZipOutputStream(out).use { z ->
-            parts.forEach { (name, xml) -> z.putNextEntry(ZipEntry(name)); z.write(xml.toByteArray()); z.closeEntry() }
-            media.forEachIndexed { i, b -> z.putNextEntry(ZipEntry("word/media/p$i.jpeg")); z.write(b); z.closeEntry() }
+        val z = ZipOutputStream(out)
+        parts.forEach { (name, xml) -> z.putNextEntry(ZipEntry(name)); z.write(xml.toByteArray()); z.closeEntry() }
+        media.forEachIndexed { i, id ->
+            val b = picBytes(context, id) ?: throw java.io.IOException("picture $id is gone")
+            z.putNextEntry(ZipEntry("word/media/p$i.jpeg")); z.write(b); z.closeEntry()
         }
-        return out.toByteArray()
+        z.finish()
     }
 
     /**
@@ -345,12 +372,14 @@ object NoteExport {
             var k = 2
             while (!used.add(name.lowercase())) name = "$base (${k++}).${f.ext}"
             val file = File(dir, name)
-            file.writeBytes(when (f) {
-                Format.TXT -> txt(n)
-                Format.HTML -> html(context, n)
-                Format.PDF -> pdf(context, n)
-                Format.DOCX -> docx(context, n)
-            })
+            file.outputStream().buffered().use { out ->
+                when (f) {
+                    Format.TXT -> out.write(txt(n))
+                    Format.HTML -> html(context, n, out)
+                    Format.PDF -> pdf(context, n, out)
+                    Format.DOCX -> docx(context, n, out)
+                }
+            }
             FileProvider.getUriForFile(context, context.packageName + ".files", file)
         }
         val send = if (uris.size == 1) {
