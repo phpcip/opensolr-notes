@@ -56,8 +56,8 @@ object Find {
     }
 
     /** The note's own view of the text, with every match on a light wash and the current one in the accent. */
-    fun transformation(ranges: List<IntRange>, current: Int, all: Color, now: Color, onNow: Color, pics: Marks.PicLayout? = null, done: Color = Color.Unspecified) = VisualTransformation { original ->
-        val (rendered, map) = Marks.render(original.text, pics, spaced = true, done = done)
+    fun transformation(ranges: List<IntRange>, current: Int, all: Color, now: Color, onNow: Color, pics: Marks.PicLayout? = null, done: Color = Color.Unspecified, text: String? = null, reads: Pair<AnnotatedString, IntArray>? = null): VisualTransformation = Marks.Kept { t ->
+        val (rendered, map) = if (reads != null && t == text) reads else Marks.render(t, pics, spaced = true, done = done)
         val b = AnnotatedString.Builder(rendered)
         val len = rendered.length
         ranges.forEachIndexed { i, r ->

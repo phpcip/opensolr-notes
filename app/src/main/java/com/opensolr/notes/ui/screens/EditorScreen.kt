@@ -381,8 +381,16 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     var findFocused by remember { mutableStateOf(false) }
     var findHelp by remember { mutableStateOf(false) }
     var findJump by remember { mutableStateOf(0) }
-    // the note as it reads and where each of its characters went, worked out once for every text
-    val reads = remember(body.text) { Marks.render(body.text, spaced = true) }
+    var viewportW by remember { mutableStateOf(0) }
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    // a picture's line: as wide as the text box at most (less the grips' room), never larger than the picture
+    // how wide the placeholder block really is on this phone, per em (measured on the laid out note, below)
+    var picAdvance by remember { mutableStateOf(0.6f) }
+    val picLayout = remember(viewportW, dens, picAdvance) {
+        if (viewportW <= 0) null else Marks.PicLayout((viewportW - with(dens) { 34.dp.toPx() }).coerceAtLeast(1f), dens.density, dens.fontScale, picAdvance)
+    }
+    // the note as it reads and where each of its characters went, worked out once for every text; the text field shows this very one
+    val reads = remember(body.text, picLayout, p.muted) { Marks.render(body.text, picLayout, spaced = true, done = p.muted) }
     val shown = reads.first.text
     val found = remember(shown, findQuery) { Find.run(shown, findQuery) }
     fun findGo(i: Int) {
@@ -451,7 +459,6 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             val multiTap = remember { MultiTap() }
             val scroll = rememberScrollState()
             var viewportH by remember { mutableStateOf(0) }
-            var viewportW by remember { mutableStateOf(0) }
             val hScroll = rememberScrollState()
             // a checklist line held by its box and dragged: the line, the gap it would land in, where every line starts on screen
             var dragLine by remember { mutableStateOf(-1) }
@@ -605,17 +612,11 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             var tapLink by remember { mutableStateOf<Pair<String, androidx.compose.ui.unit.IntOffset>?>(null) }
             LaunchedEffect(body.text) { tapLink = null }
             val all = p.accent.copy(alpha = 0.22f)
-            val dens = androidx.compose.ui.platform.LocalDensity.current
-            // a picture's line: as wide as the text box at most (less the grips' room), never larger than the picture
-            // how wide the placeholder block really is on this phone, per em (measured on the laid out note, below)
-            var picAdvance by remember { mutableStateOf(0.6f) }
             // measured once: the block's width is linear in its size, so one correction is exact (more would only chase rounding)
             var picMeasured by remember { mutableStateOf(false) }
-            val picLayout = remember(viewportW, dens, picAdvance) {
-                if (viewportW <= 0) null else Marks.PicLayout((viewportW - with(dens) { 34.dp.toPx() }).coerceAtLeast(1f), dens.density, dens.fontScale, picAdvance)
-            }
-            val transform = remember(found, findAt, all, p.accent, p.onAccent, picLayout, p.muted) {
-                if (found.ranges.isEmpty()) Marks.transformation(picLayout, p.muted) else Find.transformation(found.ranges, findAt, all, p.accent, p.onAccent, picLayout, p.muted)
+            val transform = remember(found, findAt, all, p.accent, p.onAccent, reads) {
+                if (found.ranges.isEmpty()) Marks.transformation(picLayout, p.muted, body.text, reads)
+                else Find.transformation(found.ranges, findAt, all, p.accent, p.onAccent, picLayout, p.muted, body.text, reads)
             }
             // the selection on screen, to tint the pictures inside it
             val picSel = remember(body.text, body.selection) {

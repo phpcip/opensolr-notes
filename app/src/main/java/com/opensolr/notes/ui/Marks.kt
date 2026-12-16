@@ -479,11 +479,22 @@ object Marks {
     /** The editor's view of the text: tags hidden, their style applied, cursor positions mapped both ways. */
     val transformation = transformation(null)
 
-    fun transformation(pics: PicLayout?, done: Color = Color.Unspecified) = VisualTransformation { original ->
-        val (rendered, map) = render(original.text, pics, spaced = true, done = done)
+    /** [reads] = [text] already rendered this way, when the caller has it. */
+    fun transformation(pics: PicLayout?, done: Color = Color.Unspecified, text: String? = null, reads: Pair<AnnotatedString, IntArray>? = null): VisualTransformation = Kept { t ->
+        val (rendered, map) = if (reads != null && t == text) reads else render(t, pics, spaced = true, done = done)
         TransformedText(rendered, object : OffsetMapping {
             override fun originalToTransformed(offset: Int): Int = map[offset.coerceIn(0, map.size - 1)]
             override fun transformedToOriginal(offset: Int): Int = toOriginal(map, offset)
         })
+    }
+
+    /** The view made for a text is kept while the text is the same: the field asks for it several times for every letter, and again for every move of the cursor. */
+    class Kept(private val make: (String) -> TransformedText) : VisualTransformation {
+        private var of: String? = null
+        private var view: TransformedText? = null
+        override fun filter(text: AnnotatedString): TransformedText {
+            view?.let { if (of == text.text) return it }
+            return make(text.text).also { of = text.text; view = it }
+        }
     }
 }
