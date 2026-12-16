@@ -34,7 +34,7 @@ class NoteSync(private val context: Context) {
         linked = null
         try {
             index.ensureConfig(connection)
-            sync(connection.indexName, links = true).also { if (it == null) com.opensolr.notes.data.Pics.prune(context, db.picIds()) }
+            sync(connection.indexName, links = true).also { if (it == null) prunePics() }
         } catch (e: IndexMissingException) {
             // the index went away or changed owner: made or chosen again, then synced once more
             NotesIndex.refresh()
@@ -43,6 +43,15 @@ class NoteSync(private val context: Context) {
             index.ensureConfig(again)
             sync(again.indexName)
         }
+    }
+
+    /** The pictures no note shows any more go: looked for when a sync changed something since the last time, else once a day. */
+    private fun prunePics() {
+        val now = System.currentTimeMillis()
+        if (!changed && now - prefs.lastPrune in 0 until DAY_MS) return
+        com.opensolr.notes.data.Pics.prune(context, db.picIds())
+        changed = false
+        prefs.lastPrune = now
     }
 
     /** After a save or a delete: the same call, with the index this phone already knows; nothing before the first full sync. */
@@ -110,6 +119,7 @@ class NoteSync(private val context: Context) {
 
     /** One answer written to this phone in one transaction. */
     private fun apply(a: OpensolrApi.SyncAnswer) {
+        if (a.saved.isNotEmpty() || a.deleted.isNotEmpty() || a.removed.isNotEmpty() || a.notes.isNotEmpty() || a.ids != null) changed = true
         val w = db.writableDatabase
         w.beginTransaction()
         try {
@@ -134,6 +144,9 @@ class NoteSync(private val context: Context) {
 
     companion object {
         private val lock = Mutex()
+        private const val DAY_MS = 86_400_000L
+        /** A sync wrote, received or dropped a note since the unused pictures were last looked for (kept under [lock]). */
+        private var changed = false
         /** The linked notes the last full sync brought; null when its server did not send them (asked for apart then). */
         @Volatile var linked: Set<String>? = null
         private const val BATCH = 500

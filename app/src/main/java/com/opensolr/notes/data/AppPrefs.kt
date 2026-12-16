@@ -83,6 +83,11 @@ class AppPrefs(context: Context) {
         get() = sp.getLong(K_PULL, 0L)
         set(v) = sp.edit().putLong(K_PULL, v).apply()
 
+    /** When the pictures no note shows any more were last looked for. */
+    var lastPrune: Long
+        get() = sp.getLong("last_prune", 0L)
+        set(v) = sp.edit().putLong("last_prune", v).apply()
+
     /** Long lines wrap in the editor (off: they run on, scrolled sideways). */
     var wordWrap: Boolean
         get() = sp.getBoolean("word_wrap", true)
