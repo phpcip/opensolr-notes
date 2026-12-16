@@ -1,18 +1,17 @@
-# Opensolr Notes
+A very simple notes app, like a plain Google Keep, with every note kept in your own Opensolr Index and found by what you remember.
 
-A very simple notes app for Android, like a plain Google Keep, with every note kept in your own Opensolr Index.
+• Text with bold, italic, underline and links. The title is optional.
+• Checklists: a ticked item is struck through and goes to the end of its list, and comes back to its place when unticked.
+• Pictures from the gallery or the camera, cropped, resized by their corner, side by side.
+• Every way out of a note saves it.
+• Find in a note, by words or a regular expression.
+• A notepad for text files: open one from another app, change it and save it back, or keep it as a note.
+• Search by words, and by meaning too when you turn it on, with a filter by date and AI Hints that answer from the notes found.
+• Share notes as PDF, Word, HTML or text files, or one note with a link that opens it in any browser, read only or editable.
+• The same notes, in the order you drag them into, on every phone signed in to your account and in the browser at notes.opensolr.com, behind your two-factor code.
+• English, Deutsch, Français, Español, Română, 日本語 and 中文.
 
-- Sign in with your Opensolr account. The app creates one index for your notes (web crawler schema) and puts its hosted search page, `https://search.opensolr.com/<index>`, behind the index's own HTTP user and password.
-- A note is text. The title is optional: without one, the first sentence is the title (at most 250 characters) and the first two sentences the description (at most 1200), as the index gets them.
-- Every note is indexed with its creation date and a category. The category comes from Opensolr AI at save time, two words at most, unless you set one yourself.
-- Search by words and by meaning (`{!hybrid}`), filter by date and by category.
-- Notes sync to every phone signed in to the same account. Deleting a note deletes it from the index.
-- Updates from GitHub releases; a copy installed from a store updates through that store.
+It needs an Opensolr account; the free one is enough. The parts that use AI count against the AI requests of your plan.
 
-## Build
-
-```
-./gradlew assembleGithubRelease bundlePlayRelease
-```
-
-A `signing.properties` next to `build.gradle.kts` signs the release build (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). It is never committed.
+No ads, no analytics, no tracking. Free and open source, MIT license: https://github.com/phpcip/opensolr-notes
+Documentation: https://opensolr.com/opensolr-notes-docs
