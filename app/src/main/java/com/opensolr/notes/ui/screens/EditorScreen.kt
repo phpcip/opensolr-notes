@@ -381,8 +381,9 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
     var findFocused by remember { mutableStateOf(false) }
     var findHelp by remember { mutableStateOf(false) }
     var findJump by remember { mutableStateOf(0) }
-    var viewportW by remember { mutableStateOf(0) }
     val dens = androidx.compose.ui.platform.LocalDensity.current
+    // as wide as the last open note was, until this one is measured: its pictures have their size in the first layout already
+    var viewportW by remember { mutableStateOf(lastWidth?.takeIf { it.density == dens.density && it.fontScale == dens.fontScale }?.px ?: 0) }
     // a picture's line: as wide as the text box at most (less the grips' room), never larger than the picture
     // how wide the placeholder block really is on this phone, per em (measured on the laid out note, below)
     var picAdvance by remember { mutableStateOf(0.6f) }
@@ -671,7 +672,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             val cursorInPicRow = cursorRect != null
             val picLayoutNow = androidx.compose.runtime.rememberUpdatedState(picLayout)
             val picRowsNow = androidx.compose.runtime.rememberUpdatedState(picRows)
-            Box(Modifier.fillMaxWidth().weight(1f).then(if (wrap) Modifier.readable() else Modifier).clipToBounds().padding(horizontal = 12.dp, vertical = 11.dp).onSizeChanged { viewportH = it.height; viewportW = it.width }
+            Box(Modifier.fillMaxWidth().weight(1f).then(if (wrap) Modifier.readable() else Modifier).clipToBounds().padding(horizontal = 12.dp, vertical = 11.dp).onSizeChanged { viewportH = it.height; viewportW = it.width; lastWidth = LastWidth(dens.density, dens.fontScale, it.width) }
                 // a tap on a picture picks it: its frame and its corner, no cursor and no keyboard (the text never gets that tap);
                 // a tap anywhere else lets it go and goes to the text as always
                 // one gesture handler for the whole note: it reads the pictures as they are now, so a resize that changes the
@@ -1192,6 +1193,10 @@ private class PlainClipboard(
     }
     companion object { const val LABEL = "opensolr-notes" }
 }
+
+/** How wide the text of the last open note was, in pixels, and the density and letter size that was at. */
+private class LastWidth(val density: Float, val fontScale: Float, val px: Int)
+private var lastWidth: LastWidth? = null
 
 /** A part of the screen of its own: what it reads while the note scrolls draws only it again, never the text field beside it. */
 @Composable
