@@ -11,7 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.opensolr.notes.R
 import com.opensolr.notes.auth.OpensolrAuth
 import com.opensolr.notes.data.AppPrefs
-import com.opensolr.notes.data.Note
+import com.opensolr.notes.data.NoteLine
 import com.opensolr.notes.data.NotesDb
 import com.opensolr.notes.index.NoteSync
 import com.opensolr.notes.index.NotesIndex
@@ -70,7 +70,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     var signedIn by mutableStateOf(prefs.signedIn); private set
     var screen by mutableStateOf<Screen>(if (prefs.signedIn) Screen.Notes else Screen.Setup); private set
-    var notes by mutableStateOf<List<Note>>(emptyList()); private set
+    var notes by mutableStateOf<List<NoteLine>>(emptyList()); private set
     /** The note just written for the first time, until the list has shown it at its top. */
     var fresh by mutableStateOf<String?>(null); private set
     var filters by mutableStateOf(Filters()); private set
@@ -117,9 +117,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The list again, as many rows as were on screen (at least a page), so the position holds. */
     fun reload() {
         val f = filters
-        val want = maxOf(NotesDb.PAGE, notes.size)
-        viewModelScope.launch(Dispatchers.IO) {
-            val list = db.all(f.from, f.to, limit = want)
+        val have = notes
+        val want = maxOf(NotesDb.PAGE, have.size)
+        viewModelScope.launch(Dispatchers.IO + Guard) {
+            val list = db.lines(f.from, f.to, limit = want, have = have)
             withContext(Dispatchers.Main) { notes = list; notesEnd = list.size < want }
         }
     }
@@ -130,11 +131,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadingMore = true
         val f = filters
         val offset = notes.size
-        viewModelScope.launch(Dispatchers.IO) {
-            val page = db.all(f.from, f.to, limit = NotesDb.PAGE, offset = offset)
+        viewModelScope.launch(Dispatchers.IO + Guard) {
+            val page = runCatching { db.lines(f.from, f.to, limit = NotesDb.PAGE, offset = offset) }
             withContext(Dispatchers.Main) {
-                if (notes.size == offset) { notes = notes + page; notesEnd = page.size < NotesDb.PAGE }
                 loadingMore = false
+                page.getOrThrow().let { if (notes.size == offset) { notes = notes + it; notesEnd = it.size < NotesDb.PAGE } }
             }
         }
     }
@@ -244,10 +245,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The notes a search found, in the order the index ranked them, with their snippets. */
-    fun found(): List<Pair<Note, String>> {
+    fun found(): List<Pair<NoteLine, String>> {
         val h = hits ?: return emptyList()
-        val byId = db.byIds(h.map { it.id })
-        return h.mapNotNull { hit -> byId[hit.id]?.takeIf { !it.deleted }?.let { it to hit.snippet } }
+        val byId = db.linesOf(h.map { it.id }, notes).associateBy { it.id }
+        return h.mapNotNull { hit -> byId[hit.id]?.let { it to hit.snippet } }
     }
 
     /** Writes the note, then goes back to the list; the spinner covers the write. */

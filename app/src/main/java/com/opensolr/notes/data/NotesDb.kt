@@ -58,15 +58,52 @@ class NotesDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "
         }
     }
 
-    /** One page of notes, in the phone's order; [limit] rows from [offset]. */
-    fun all(from: Long? = null, to: Long? = null, limit: Int = PAGE, offset: Int = 0): List<Note> {
+    /** The order of the list as an index, made once, with all a page needs to know which of its rows changed: without it the list only comes slower. */
+    override fun onOpen(db: SQLiteDatabase) {
+        runCatching { db.execSQL("CREATE INDEX IF NOT EXISTS note_order ON note(deleted, (CASE WHEN position > 0 THEN 1 ELSE 0 END), position, created_at DESC, id, updated_at, synced)") }
+    }
+
+    /** One page of the list, in the phone's order; [limit] rows from [offset]. A row of [have] is used again while its note is the same. */
+    fun lines(from: Long? = null, to: Long? = null, limit: Int = PAGE, offset: Int = 0, have: List<NoteLine> = emptyList()): List<NoteLine> {
         val where = StringBuilder("deleted = 0")
         val args = ArrayList<String>()
         if (from != null) { where.append(" AND created_at >= ?"); args.add(from.toString()) }
         if (to != null) { where.append(" AND created_at <= ?"); args.add(to.toString()) }
-        return readableDatabase.query("note", null, where.toString(), args.toTypedArray(), null, null, ORDER_SQL, "$offset,$limit").use { c ->
-            buildList { while (c.moveToNext()) add(read(c)) }
+        return lines(readableDatabase.query("note", STAMPS, where.toString(), args.toTypedArray(), null, null, ORDER_SQL, "$offset,$limit"), have)
+    }
+
+    /** The rows of the notes [ids], the deleted ones left out. */
+    fun linesOf(ids: List<String>, have: List<NoteLine>): List<NoteLine> = ids.chunked(500).flatMap { chunk ->
+        lines(readableDatabase.query("note", STAMPS, "id IN (${chunk.joinToString(",") { "?" }}) AND +deleted = 0", chunk.toTypedArray(), null, null, null), have)
+    }
+
+    /** The rows of the notes in [found] ([STAMPS]), in its order; only the new and the changed ones are read from the notes. */
+    private fun lines(found: android.database.Cursor, have: List<NoteLine>): List<NoteLine> {
+        class Stamp(val id: String, val created: Long, val updated: Long, val synced: Boolean)
+        val stamps = found.use { c -> buildList { while (c.moveToNext()) add(Stamp(c.getString(0), c.getLong(1), c.getLong(2), c.getInt(3) == 1)) } }
+        val byId = HashMap<String, NoteLine>()
+        have.forEach { byId[it.id] = it }
+        stamps.filter { byId[it.id]?.updatedAt != it.updated }.chunked(PAGE).forEach { chunk ->
+            val piece = "substr(text, 1, ${NoteHead.PIECE})"
+            readableDatabase.rawQuery(
+                "SELECT id, title, $piece, $piece = text, text LIKE '%pic:%', created_at, updated_at, synced FROM note WHERE id IN (${chunk.joinToString(",") { "?" }})",
+                Array(chunk.size) { chunk[it].id },
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getString(0); val title = c.getString(1); val text = c.getString(2); val whole = c.getInt(3) == 1
+                    var head = NoteHead.read(title, text, whole)
+                    var pic = NoteHead.pic(text, whole)
+                    if (head == null || (pic == null && !whole && c.getInt(4) == 1)) {
+                        // a text too long to be read at once: its beginning is what there is to show
+                        val all = runCatching { get(id)?.text }.getOrNull() ?: text
+                        head = head ?: NoteHead.read(title, all, true)
+                        pic = pic ?: NoteHead.pic(all, true)
+                    }
+                    byId[id] = NoteLine(id, head!!.first, head.second, pic, c.getLong(5), c.getLong(6), c.getInt(7) == 1)
+                }
+            }
         }
+        return stamps.mapNotNull { s -> byId[s.id]?.let { if (it.synced == s.synced && it.createdAt == s.created) it else it.copy(synced = s.synced, createdAt = s.created) } }
     }
 
     /** New notes (no place yet) newest first; then the phone's own order. */
@@ -103,6 +140,7 @@ class NotesDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "
 
     companion object {
         const val PAGE = 60
+        private val STAMPS = arrayOf("id", "created_at", "updated_at", "synced")
         /** Places start here and are spaced GAP apart: room to move above the first one and between any two. */
         private const val BASE = 1L shl 40
         private const val GAP = 1L shl 20

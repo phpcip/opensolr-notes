@@ -59,8 +59,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.opensolr.notes.R
-import com.opensolr.notes.data.Note
-import com.opensolr.notes.data.NoteText
+import com.opensolr.notes.data.NoteLine
 import com.opensolr.notes.search.Filters
 import com.opensolr.notes.ui.AppViewModel
 import com.opensolr.notes.ui.Chip
@@ -358,7 +357,7 @@ private fun FilterRow(vm: AppViewModel) {
  * the armed point asks to delete, anything less springs back and does nothing.
  */
 @Composable
-private fun SwipeRow(note: Note, onDelete: () -> Unit, content: @Composable () -> Unit) {
+private fun SwipeRow(note: NoteLine, onDelete: () -> Unit, content: @Composable () -> Unit) {
     androidx.compose.runtime.key(note.id) {
     val p = LocalPalette.current
     val view = LocalView.current
@@ -423,26 +422,24 @@ private fun SwipeRow(note: Note, onDelete: () -> Unit, content: @Composable () -
 
 @androidx.compose.runtime.Composable
 @kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-private fun NoteRow(vm: AppViewModel, note: Note, snippet: String?, onOpen: () -> Unit, picked: Boolean = false, linked: Boolean = false, trailing: (@Composable () -> Unit)? = null) {
+private fun NoteRow(vm: AppViewModel, note: NoteLine, snippet: String?, onOpen: () -> Unit, picked: Boolean = false, linked: Boolean = false, trailing: (@Composable () -> Unit)? = null) {
     val p = LocalPalette.current
     // the long press that picks a note is the list's (dragSelect), so a drag after it picks a range
     Row(Modifier.fillMaxWidth().background(if (picked) p.band else p.paper).hapticClickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
     if (picked) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = p.accent, modifier = Modifier.padding(start = 14.dp).size(22.dp))
     // the note's first picture, small, as its thumbnail
-    val firstPic = remember(note.text) { com.opensolr.notes.data.Pics.idsIn(note.text).firstOrNull() }
-    if (firstPic != null) com.opensolr.notes.ui.NoteThumb(vm, firstPic, Modifier.padding(start = 16.dp).size(56.dp))
+    if (note.pic != null) com.opensolr.notes.ui.NoteThumb(vm, note.pic, Modifier.padding(start = 16.dp).size(56.dp))
     Column(Modifier.weight(1f).padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp, top = 12.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // a link that still opens: anyone who has it reads (or edits) this note in a browser
             if (linked) Icon(painterResource(R.drawable.ic_link), contentDescription = stringResource(R.string.link_shared), tint = p.accent, modifier = Modifier.padding(end = 6.dp).size(18.dp))
-            Text(com.opensolr.notes.ui.Marks.plainStyled(note.shownTitle.ifBlank { stringResource(R.string.untitled) }), style = MaterialTheme.typography.titleSmall, color = p.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(com.opensolr.notes.ui.Marks.plainStyled(note.title.ifBlank { stringResource(R.string.untitled) }), style = MaterialTheme.typography.titleSmall, color = p.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(3.dp))
         if (!snippet.isNullOrBlank()) {
             Text(highlighted(snippet), style = MaterialTheme.typography.bodySmall, color = p.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
         } else {
-            val body = NoteText.descriptionOf(note.text).let { if (note.title.isBlank()) it.removePrefix(note.shownTitle).trim() else it }
-            if (body.isNotBlank()) Text(body, style = MaterialTheme.typography.bodySmall, color = p.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (note.body.isNotBlank()) Text(note.body, style = MaterialTheme.typography.bodySmall, color = p.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(5.dp))
         // date and state: wrapped to a second line when the row is too narrow, never cut
