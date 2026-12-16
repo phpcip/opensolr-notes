@@ -1,0 +1,5 @@
+Sign out sends what is not in your index yet, and asks before anything is lost.
+
+A phone signed out from opensolr.com keeps its unsent notes and sends them when you sign in again.
+
+No connection is now said in plain words.
