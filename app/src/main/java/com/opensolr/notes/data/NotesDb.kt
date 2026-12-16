@@ -358,6 +358,25 @@ class NotesDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "
     )
 }
 
+/**
+ * Every match in [text], one matcher for all of them: each new matcher copies the whole text (twice, on Android), and
+ * findAll, next() and replace with a function make one per match.
+ */
+internal inline fun Regex.each(text: String, act: (java.util.regex.Matcher) -> Unit) {
+    val m = toPattern().matcher(text)
+    while (m.find()) act(m)
+}
+
+/** [text] with every match replaced by what [by] makes of it, one matcher for all of them. */
+internal inline fun Regex.swap(text: String, by: (java.util.regex.Matcher) -> String): String {
+    val m = toPattern().matcher(text)
+    if (!m.find()) return text
+    val sb = StringBuilder(text.length)
+    var from = 0
+    do { sb.append(text, from, m.start()).append(by(m)); from = m.end() } while (m.find())
+    return sb.append(text, from, text.length).toString()
+}
+
 /** What the index gets when the writer gave no title: the first sentence, and the first two as the description. */
 object NoteText {
     private val sentenceEnd = Regex("(?<=[.!?])\\s+|\\n+")
@@ -397,7 +416,7 @@ object NoteText {
     fun href(attrs: String): String {
         val v = hrefRe.find(attrs) ?: return ""
         val raw = v.groupValues[1].ifEmpty { v.groupValues[2] }.ifEmpty { v.groupValues[3] }
-        val url = entityRe.replace(raw) { entity(it.value) }.trim()
+        val url = entityRe.swap(raw) { entity(it.group()) }.trim()
         return if (schemeRe.containsMatchIn(url)) url else ""
     }
 
@@ -406,18 +425,18 @@ object NoteText {
 
     /** The note's text: no tags, entities read, blocks and line breaks on their own lines. */
     fun plain(text: String): String {
-        var s = tag.replace(text) { m ->
-            val t = m.groupValues[2].lowercase()
-            val closing = m.groupValues[1] == "/"
+        var s = tag.swap(text) { m ->
+            val t = m.group(2).lowercase()
+            val closing = m.group(1) == "/"
             when {
                 // a checklist box reads as the box itself, ticked or not
-                t == "input" -> when (checkbox(m.groupValues[3])) { true -> "\u2611"; false -> "\u2610"; null -> "" }
+                t == "input" -> when (checkbox(m.group(3))) { true -> "\u2611"; false -> "\u2610"; null -> "" }
                 t == "br" || (closing && t in blockEnd) || (!closing && (t == "li" || t == "hr")) -> "\n"
                 closing && (t == "td" || t == "th") -> " "
                 else -> ""
             }
         }
-        s = entityRe.replace(s) { entity(it.value) }.replace('\u00A0', ' ')
+        s = entityRe.swap(s) { entity(it.group()) }.replace('\u00A0', ' ')
         return s.replace(trailingBlanks, "\n").replace(manyBreaks, "\n\n").trim('\n')
     }
 

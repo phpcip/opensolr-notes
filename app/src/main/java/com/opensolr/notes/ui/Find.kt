@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.opensolr.notes.R
+import com.opensolr.notes.data.each
 import com.opensolr.notes.ui.theme.LocalPalette
 
 /** Find in the open note: a regular expression over the text as it reads (tags left out), every match marked. */
@@ -47,10 +48,9 @@ object Find {
         val re = runCatching { Regex(query, setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)) }.getOrNull() ?: return Result(emptyList(), true)
         val out = ArrayList<IntRange>()
         // empty matches (a lone ^, a*) mark nothing and are skipped
-        for (m in re.findAll(text)) {
-            if (m.range.isEmpty()) continue
-            out.add(m.range)
-            if (out.size >= MAX) break
+        re.each(text) { m ->
+            if (m.end() > m.start()) out.add(m.start() until m.end())
+            if (out.size >= MAX) return Result(out, false)
         }
         return Result(out, false)
     }

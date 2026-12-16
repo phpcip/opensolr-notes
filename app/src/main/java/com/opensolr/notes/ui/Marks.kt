@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.em
 import com.opensolr.notes.data.NoteText
+import com.opensolr.notes.data.each
 
 /**
  * The note's tags shown as what they mean, never as text: <b>, <i>, <u>, links, and what a paste from a web page
@@ -85,14 +86,15 @@ object Marks {
         val open = ArrayList<Triple<String, Int, String>>()
         val listNumbers = ArrayList<Int>()
         var i = 0
-        var m = token.find(text)
+        val m = token.toPattern().matcher(text)
+        var more = m.find()
         fun breakLine() { if (out.isNotEmpty() && out[out.length - 1] != '\n') out.append('\n') }
         // the line break right after a picture is not drawn: the picture's own paragraph already ends the line, and a
         // break there would be a second line as tall as the picture
         var afterPic = false
         var rowEnds = java.util.BitSet()
         while (true) {
-            val next = m?.range?.first ?: text.length
+            val next = if (more) m.start() else text.length
             while (i < next) {
                 map[i] = out.length
                 val c = text[i]
@@ -102,15 +104,15 @@ object Marks {
                 if (c != ' ' && c != '\t' && c != '\u00A0') afterPic = false
                 out.append(c); i++
             }
-            if (m == null) break
-            val start = m.range.first
+            if (!more) break
+            val start = m.start()
             map[start] = out.length
-            val v = m.value
+            val v = m.group()
             if (v.startsWith("&")) {
                 out.append(NoteText.entity(v))
             } else {
-                val closing = m.groupValues[1] == "/"
-                val tag = m.groupValues[2].lowercase()
+                val closing = m.group(1) == "/"
+                val tag = m.group(2).lowercase()
                 if (closing) {
                     if (tag in blocks || tag == "li") breakLine()
                     if (tag == "td" || tag == "th") out.append("  ")
@@ -128,15 +130,15 @@ object Marks {
                         "br" -> out.append('\n')
                         "hr" -> { breakLine(); out.append("―".repeat(12)).append('\n') }
                         "img" -> {
-                            val pm = picSrc.find(m.groupValues[3])
+                            val pm = picSrc.find(m.group(3))
                             if (pm != null) {
-                                val a = m.groupValues[3]
+                                val a = m.group(3)
                                 pics.add(AnnotatedString.Range(pm.groupValues[1] + "|" + intAttr(a, picWidth) + "|" + intAttr(a, picHeight) + "|" + intAttr(a, picSize), out.length, out.length + PIC_SPAN))
                                 out.append(PIC_RUN)
                                 afterPic = true
                             } else out.append("[image]")
                         }
-                        "input" -> NoteText.checkbox(m.groupValues[3])?.let { on ->
+                        "input" -> NoteText.checkbox(m.group(3))?.let { on ->
                             boxes.add(AnnotatedString.Range(start.toString(), out.length, out.length + 1))
                             out.append(if (on) BOX_ON else BOX_OFF)
                         }
@@ -151,13 +153,13 @@ object Marks {
                             if (tag == "ul") listNumbers.add(0)
                         }
                     }
-                    if (tag != "br" && tag != "hr" && tag != "img" && tag != "input") open.add(Triple(tag, out.length, if (tag == "a") NoteText.href(m.groupValues[3]) else ""))
+                    if (tag != "br" && tag != "hr" && tag != "img" && tag != "input") open.add(Triple(tag, out.length, if (tag == "a") NoteText.href(m.group(3)) else ""))
                 }
             }
             // the tag's own characters after its first map past what it put on screen, so the cursor never lands inside it
-            for (k in start + 1..m.range.last) map[k] = out.length
-            i = m.range.last + 1
-            m = m.next()
+            for (k in start + 1 until m.end()) map[k] = out.length
+            i = m.end()
+            more = m.find()
         }
         map[text.length] = out.length
         for ((t, s, href) in open) if (s < out.length) {
@@ -166,10 +168,10 @@ object Marks {
         }
         // an address typed as text reads as a link too (only on screen: the note keeps it as it was written)
         var shownText = out.toString()
-        for (u in autoUrl.findAll(shownText)) {
-            val url = trimUrl(u.value)
-            val s = u.range.first; val e = s + url.length
-            if (url.isEmpty() || links.any { it.start < e && s < it.end }) continue
+        autoUrl.each(shownText) { u ->
+            val url = trimUrl(u.group())
+            val s = u.start(); val e = s + url.length
+            if (url.isEmpty() || links.any { it.start < e && s < it.end }) return@each
             spans.add(AnnotatedString.Range(styleOf("a")!!, s, e))
             links.add(AnnotatedString.Range(if (url.startsWith("www.", true)) "https://$url" else url, s, e))
         }
@@ -312,9 +314,10 @@ object Marks {
         val stack = ArrayList<Open>()
         fun flush() { stack.forEach { if (!it.written) { out.append(it.tag); it.written = true } } }
         var i = 0
-        var m = token.find(text)
+        val m = token.toPattern().matcher(text)
+        var more = m.find()
         while (true) {
-            val next = m?.range?.first ?: text.length
+            val next = if (more) m.start() else text.length
             while (i < next) {
                 if (byLine && text[i] == '\n') {
                     map[i] = out.length
@@ -326,14 +329,14 @@ object Marks {
                 } else { flush(); map[i] = out.length }
                 out.append(text[i]); i++
             }
-            if (m == null) break
-            val start = m.range.first
-            val v0 = m.value
+            if (!more) break
+            val start = m.start()
+            val v0 = m.group()
             if (v0.startsWith("&")) {
                 flush(); map[start] = out.length; out.append(v0)
             } else {
-                val closing = m.groupValues[1] == "/"
-                val name = m.groupValues[2].lowercase()
+                val closing = m.group(1) == "/"
+                val name = m.group(2).lowercase()
                 if (!closing && name in VOID) {
                     flush(); map[start] = out.length; out.append(v0)
                 } else if (!closing) {
@@ -348,9 +351,9 @@ object Marks {
                     }
                 }
             }
-            for (k in start + 1..m.range.last) map[k] = out.length
-            i = m.range.last + 1
-            m = m.next()
+            for (k in start + 1 until m.end()) map[k] = out.length
+            i = m.end()
+            more = m.find()
         }
         map[text.length] = out.length
         val fixed = out.toString()
@@ -363,11 +366,11 @@ object Marks {
     /** Whether every tag opened in [text] is closed in it, and none is closed that was not opened there. */
     fun whole(text: String): Boolean {
         val open = ArrayList<String>()
-        for (m in token.findAll(text)) {
-            if (m.value.startsWith("&")) continue
-            val name = m.groupValues[2].lowercase()
-            if (name in VOID) continue
-            if (m.groupValues[1] != "/") open.add(name) else if (open.removeLastOrNull() != name) return false
+        token.each(text) { m ->
+            if (m.group().startsWith("&")) return@each
+            val name = m.group(2).lowercase()
+            if (name in VOID) return@each
+            if (m.group(1) != "/") open.add(name) else if (open.removeLastOrNull() != name) return false
         }
         return open.isEmpty()
     }
@@ -390,14 +393,14 @@ object Marks {
         if (removed.isEmpty()) return null
         // the formatting tags of what was removed, a pair that opened and closed inside it left out
         val kept = ArrayList<Pair<String, String>>()
-        for (m in token.findAll(removed)) {
-            if (m.value.startsWith("&")) continue
-            val name = m.groupValues[2].lowercase()
-            if (name in VOID) continue
-            if (m.groupValues[1] == "/") {
+        token.each(removed) { m ->
+            if (m.group().startsWith("&")) return@each
+            val name = m.group(2).lowercase()
+            if (name in VOID) return@each
+            if (m.group(1) == "/") {
                 val at = kept.indexOfLast { it.first == name && !it.second.startsWith("</") }
-                if (at >= 0) kept.removeAt(at) else kept.add(name to m.value)
-            } else kept.add(name to m.value)
+                if (at >= 0) kept.removeAt(at) else kept.add(name to m.group())
+            } else kept.add(name to m.group())
         }
         if (kept.isEmpty()) return null
         val inserted = new.substring(p, new.length - s)
@@ -420,10 +423,12 @@ object Marks {
         var p = 0
         while (p < after.text.length && old[p] == after.text[p]) p++
         if (old.substring(p + 1) != after.text.substring(p)) return null
-        val toks = token.findAll(old).toList()
+        class Tok(val range: IntRange, val box: Boolean)
+        val toks = ArrayList<Tok>()
+        token.each(old) { toks.add(Tok(it.start() until it.end(), it.group(2).equals("input", ignoreCase = true))) }
         if (toks.none { p in it.range }) {
             // Backspace on the one space after a box: the box goes with it, as when the item is emptied
-            val box = toks.firstOrNull { it.range.last + 1 == p && it.groupValues[2].equals("input", ignoreCase = true) }
+            val box = toks.firstOrNull { it.range.last + 1 == p && it.box }
             if (box == null || before.selection.start != p + 1 || (old[p] != ' ' && old[p] != '\u00A0')) return null
             return androidx.compose.ui.text.input.TextFieldValue(old.substring(0, box.range.first) + old.substring(p + 1), androidx.compose.ui.text.TextRange(box.range.first))
         }

@@ -3,6 +3,7 @@ package com.opensolr.notes.ui
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.opensolr.notes.data.NoteText
+import com.opensolr.notes.data.each
 
 /**
  * The checklist of a note: a box at the start of a line, kept in the text as <input type="checkbox"> (ticked:
@@ -15,29 +16,46 @@ object Checklist {
     private val leadOpen = Regex("^(?:</?(?!input\\b|img\\b)[a-z][a-z0-9]*\\b(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>)*", RegexOption.IGNORE_CASE)
 
     // a line ends at a newline, a <br>, or the edge of a block (a paragraph or item from the web editor or a paste)
-    private val lineBreak = Regex("\\n|<br\\b[^>]*>|</?(?:p|div|li|ul|ol|h[1-6]|blockquote|pre|tr|table|caption)\\b(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>", RegexOption.IGNORE_CASE)
+    private const val BREAK_TAG = "<br\\b[^>]*>|</?(?:p|div|li|ul|ol|h[1-6]|blockquote|pre|tr|table|caption)\\b(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>"
+    private val lineBreak = Regex("\\n|$BREAK_TAG", RegexOption.IGNORE_CASE)
+    // the same tags looked for in one line of the text; group 1 = one that starts in it and does not end in it
+    private val lineTag = Regex("$BREAK_TAG|(<(?:br|/?(?:p|div|li|ul|ol|h[1-6]|blockquote|pre|tr|table|caption))\\b)", RegexOption.IGNORE_CASE)
 
     /** Where the line holding [at] starts: right after the last break before it. */
     private fun lineStart(t: String, at: Int): Int {
         var start = 0
-        for (m in lineBreak.findAll(t)) {
-            if (m.range.last + 1 > at) break
-            start = m.range.last + 1
+        lineBreak.each(t) { m ->
+            if (m.end() > at) return start
+            start = m.end()
         }
         return start
     }
 
+    /** The next break from [at] on, looked for in the text up to the next newline: a matcher copies all the text it is given. */
+    private fun nextBreak(t: String, at: Int): IntRange? {
+        val nl = t.indexOf('\n', at)
+        val line = t.substring(at, if (nl < 0) t.length else nl)
+        val m = if ('<' in line) lineTag.find(line) else null
+        return when {
+            m == null -> if (nl < 0) null else nl..nl
+            // a tag with a newline inside it: only the whole text tells where it ends
+            m.groups[1] != null -> lineBreak.find(t, at)?.range
+            else -> at + m.range.first..at + m.range.last
+        }
+    }
+
     /** Where the line starting at [at] ends: at the next break. */
-    private fun lineEnd(t: String, at: Int): Int = lineBreak.find(t, at)?.range?.first ?: t.length
+    private fun lineEnd(t: String, at: Int): Int = nextBreak(t, at)?.first ?: t.length
 
     /** The box a line starts with: where its tag starts and where it ends (with the one space after it). */
     private fun boxOf(t: String, ls: Int): IntRange? {
-        val le = lineEnd(t, ls)
-        val lead = leadOpen.find(t.substring(ls, le))?.value?.length ?: 0
-        val m = boxTag.matchAt(t, ls + lead) ?: return null
-        if (m.range.last >= le || NoteText.checkbox(m.groupValues[1]) == null) return null
-        val next = charAt(t, m.range.last + 1)
-        return m.range.first until m.range.last + 1 + (if (next == ' ' || next == '\u00A0') 1 else 0)
+        val line = t.substring(ls, lineEnd(t, ls))
+        val lead = leadOpen.find(line)?.value?.length ?: 0
+        val m = boxTag.matchAt(line, lead) ?: return null
+        if (NoteText.checkbox(m.groupValues[1]) == null) return null
+        val end = ls + m.range.last + 1
+        val next = charAt(t, end)
+        return ls + lead until end + (if (next == ' ' || next == '\u00A0') 1 else 0)
     }
     private fun charAt(t: String, i: Int) = if (i < t.length) t[i] else '\n'
 
@@ -66,9 +84,9 @@ object Checklist {
         var ls = lineStart(t, v.selection.min)
         while (true) {
             starts.add(ls)
-            val le = lineEnd(t, ls)
-            if (le >= v.selection.max || le >= t.length) break
-            ls = lineBreak.find(t, le)!!.range.last + 1
+            val br = nextBreak(t, ls)
+            if (br == null || br.first >= v.selection.max) break
+            ls = br.last + 1
         }
         val boxes = starts.map { boxOf(t, it) }
         val all = boxes.all { it != null }
@@ -163,7 +181,7 @@ object Checklist {
         val starts = lineStarts(t)
         val n = starts.size
         // the box a line starts with: ticked or not; null when it starts with none
-        val box = Array(n) { i -> boxOf(t, starts[i])?.let { b -> NoteText.checkbox(boxTag.matchAt(t, b.first)?.groupValues?.get(1).orEmpty()) } }
+        val box = Array(n) { i -> boxOf(t, starts[i])?.let { b -> NoteText.checkbox(boxTag.matchAt(t.substring(b.first, b.last + 1), 0)?.groupValues?.get(1).orEmpty()) } }
         fun empty(i: Int): Boolean {
             val line = t.substring(starts[i], if (i + 1 < n) starts[i + 1] - 1 else t.length)
             return !line.contains("<img", ignoreCase = true) && NoteText.plain(line).isBlank()
