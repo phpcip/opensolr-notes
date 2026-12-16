@@ -157,11 +157,11 @@ fun NotesScreen(vm: AppViewModel) {
                 val aiLabel = stringResource(R.string.ai_hints)
                 // The scroller's map of the list, in the order of its items; results are titled by the month of the note.
                 val resultIndex = remember(found, aiCard) {
-                    val month = java.text.SimpleDateFormat("LLLL yyyy", java.util.Locale.getDefault())
+                    val months = Months()
                     ScrollIndex().apply {
                         if (found.isEmpty()) row()
                         if (aiCard) row(aiLabel)
-                        found.forEach { (n, _) -> row(month.format(java.util.Date(n.createdAt)).replaceFirstChar { it.uppercase() }) }
+                        found.forEach { (n, _) -> row(months.of(n.createdAt)) }
                     }
                 }
                 NearEnd(resultState) { vm.loadMoreHits() }
@@ -220,10 +220,10 @@ fun NotesScreen(vm: AppViewModel) {
                 }
                 // The scroller's map of the list: every note titled by the month it was written in
                 val notesIndex = remember(vm.notes) {
-                    val month = java.text.SimpleDateFormat("LLLL yyyy", java.util.Locale.getDefault())
+                    val months = Months()
                     ScrollIndex().apply {
                         if (vm.notes.isEmpty()) row()
-                        vm.notes.forEach { n -> row(month.format(java.util.Date(n.createdAt)).replaceFirstChar { it.uppercase() }) }
+                        vm.notes.forEach { n -> row(months.of(n.createdAt)) }
                     }
                 }
                 NearEnd(listState) { vm.loadMoreNotes() }
@@ -306,6 +306,22 @@ fun NotesScreen(vm: AppViewModel) {
 private fun SyncSign(vm: AppViewModel) {
     Box(Modifier.padding(horizontal = 8.dp).size(20.dp)) {
         if (vm.syncing && !vm.pulled) Icon(painterResource(R.drawable.ic_redo), contentDescription = null, tint = LocalPalette.current.accent)
+    }
+}
+
+/** The months that title the scroller's rows, each written out once however many notes are in it. */
+private class Months {
+    private val zone = ZoneId.systemDefault()
+    private val format = java.text.SimpleDateFormat("LLLL yyyy", java.util.Locale.getDefault())
+    private val known = java.util.TreeMap<Long, Pair<Long, String>>()
+
+    fun of(ms: Long): String {
+        known.floorEntry(ms)?.value?.let { (end, title) -> if (ms < end) return title }
+        val first = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().withDayOfMonth(1)
+        fun start(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+        val title = format.format(java.util.Date(ms)).replaceFirstChar { it.uppercase() }
+        known[start(first)] = start(first.plusMonths(1)) to title
+        return title
     }
 }
 

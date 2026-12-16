@@ -99,7 +99,7 @@ class NoteSync(private val context: Context) {
                 if (page == 0) { nextSince = a.nextSince; took = a.saved.size + a.deleted.size + a.removed.size }
                 // the linked notes came with this answer: not asked for again in this sync
                 if (askLinks) { linked = a.linked; askLinks = false }
-                apply(a)
+                apply(a, sent)
                 page++
                 if (!a.more) break
                 mark = a.mark
@@ -118,12 +118,13 @@ class NoteSync(private val context: Context) {
     }
 
     /** One answer written to this phone in one transaction. */
-    private fun apply(a: OpensolrApi.SyncAnswer) {
+    private fun apply(a: OpensolrApi.SyncAnswer, sent: List<com.opensolr.notes.data.Note>) {
+        val places = sent.associate { it.id to it.position }
         if (a.saved.isNotEmpty() || a.deleted.isNotEmpty() || a.removed.isNotEmpty() || a.notes.isNotEmpty() || a.ids != null) changed = true
         val w = db.writableDatabase
         w.beginTransaction()
         try {
-            for ((id, updated) in a.saved) db.markSynced(id, updated)
+            for ((id, updated) in a.saved) db.markSynced(id, updated, places[id])
             db.markKnown(a.saved.map { it.first })
             for (id in a.deleted) db.purge(id)
             for (id in a.removed) db.forget(id)

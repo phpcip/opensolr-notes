@@ -275,14 +275,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A note dragged to another place: the list on screen follows the finger; the order is written when the drag ends. */
     fun move(fromId: String, toId: String) {
-        val ids = notes.map { it.id }.toMutableList()
-        val from = ids.indexOf(fromId); val to = ids.indexOf(toId)
+        val from = notes.indexOfFirst { it.id == fromId }; val to = notes.indexOfFirst { it.id == toId }
         if (from < 0 || to < 0 || from == to) return
-        ids.add(to, ids.removeAt(from))
-        val byId = notes.associateBy { it.id }
         // The list on screen is the order; no reload here, a drag moves many times a second and reloads landing
         // out of turn put an older order back under the finger.
-        notes = ids.map { byId.getValue(it) }
+        notes = notes.toMutableList().apply { add(to, removeAt(from)) }
     }
 
     /** The drag ended: the moved note's place written (usually that note alone) and sent, so every device shows this order. */
