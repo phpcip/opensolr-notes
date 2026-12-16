@@ -15,7 +15,8 @@ class AppPrefs(context: Context) {
     val apiKey: String
         get() {
             val sealed = sp.getString(K_KEY, null) ?: return ""
-            return SecureStore.decrypt(sealed) ?: ""
+            opened?.let { (from, key) -> if (from == sealed) return key }
+            return SecureStore.decrypt(sealed)?.also { opened = sealed to it } ?: ""
         }
 
     fun saveSession(email: String, apiKey: String, deviceKey: Boolean) {
@@ -26,6 +27,7 @@ class AppPrefs(context: Context) {
     val hasDeviceKey: Boolean get() = sp.getBoolean(K_DEVICE_KEY, false)
 
     fun clearSession() {
+        opened = null
         sp.edit().remove(K_EMAIL).remove(K_KEY).remove(K_DEVICE_KEY).remove(K_CONN).remove(K_INDEX).remove(K_CHOSEN).apply()
     }
 
@@ -133,6 +135,9 @@ class AppPrefs(context: Context) {
     companion object {
         /** Bumped when the session ends on the server side (key revoked): screens go back to sign-in. */
         val sessionEnded = kotlinx.coroutines.flow.MutableStateFlow(0L)
+
+        /** The key last opened, with the sealed text it came from: the keystore is asked once for each, not at every use. */
+        @Volatile private var opened: Pair<String, String>? = null
 
         private const val K_EMAIL = "email"
         private const val K_KEY = "api_key"
