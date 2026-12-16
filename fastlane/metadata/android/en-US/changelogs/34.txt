@@ -1,0 +1,1 @@
+Selecting by holding and dragging scrolls smoothly, at the same speed on every screen, also in a long list.
