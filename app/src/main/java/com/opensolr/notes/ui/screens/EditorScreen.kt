@@ -511,13 +511,14 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
             // only the boxes in view and up to a view above and below it are measured, again at every whole view scrolled
             val boxMarks = remember(boxDens, mono.fontSize) { derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
                 val l = layout
-                if (l == null || viewportH <= 0) emptyList() else {
+                val boxes = l?.layoutInput?.text?.getStringAnnotations(Marks.BOX, 0, l.layoutInput.text.length).orEmpty()
+                if (l == null || viewportH <= 0 || boxes.isEmpty()) emptyList() else {
                     val t = l.layoutInput.text
                     val textPx = with(boxDens) { mono.fontSize.toPx() }
                     val reach = with(boxDens) { 14.dp.toPx() }
                     val from = l.getLineStart(l.getLineForVerticalPosition((viewsDown.value - 1f) * viewportH))
                     val to = l.getLineEnd(l.getLineForVerticalPosition((viewsDown.value + 3f) * viewportH))
-                    t.getStringAnnotations(Marks.BOX, 0, t.length).withIndex().filter { it.value.start in from until to }.map { (nth, a) ->
+                    boxes.withIndex().filter { it.value.start in from until to }.map { (nth, a) ->
                         val line = l.getLineForOffset(a.start)
                         val left = l.getBoundingBox(a.start).left
                         val wordsAt = if (a.end < t.length && Marks.isSpace(t[a.end])) a.end + 1 else a.end
