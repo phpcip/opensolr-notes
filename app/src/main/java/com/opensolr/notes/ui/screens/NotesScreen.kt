@@ -433,11 +433,12 @@ private fun NoteRow(vm: AppViewModel, note: NoteLine, snippet: String?, onOpen: 
         Row(verticalAlignment = Alignment.CenterVertically) {
             // a link that still opens: anyone who has it reads (or edits) this note in a browser
             if (linked) Icon(painterResource(R.drawable.ic_link), contentDescription = stringResource(R.string.link_shared), tint = p.accent, modifier = Modifier.padding(end = 6.dp).size(18.dp))
-            Text(com.opensolr.notes.ui.Marks.plainStyled(note.title.ifBlank { stringResource(R.string.untitled) }), style = MaterialTheme.typography.titleSmall, color = p.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val title = note.title.ifBlank { stringResource(R.string.untitled) }
+            Text(remember(title) { com.opensolr.notes.ui.Marks.plainStyled(title) }, style = MaterialTheme.typography.titleSmall, color = p.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(3.dp))
         if (!snippet.isNullOrBlank()) {
-            Text(highlighted(snippet), style = MaterialTheme.typography.bodySmall, color = p.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(remember(snippet) { highlighted(snippet) }, style = MaterialTheme.typography.bodySmall, color = p.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
         } else {
             if (note.body.isNotBlank()) Text(note.body, style = MaterialTheme.typography.bodySmall, color = p.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
