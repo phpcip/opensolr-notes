@@ -407,6 +407,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         filters = Filters()
         query = ""
         hits = null
+        found = emptyList()
+        fresh = null
         problem = null
         signedIn = false
         screen = Screen.Setup
