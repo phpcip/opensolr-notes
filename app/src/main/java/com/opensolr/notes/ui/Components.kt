@@ -122,7 +122,7 @@ fun Press.tint(rest: Color, solid: Boolean = false): Color {
 
 /** The header row of every screen: fill, hairline under it, actions on the right. */
 @Composable
-fun TopBar(title: String, onBack: (() -> Unit)? = null, middle: (@Composable RowScope.() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
+fun TopBar(title: String, onBack: (() -> Unit)? = null, middle: (@Composable RowScope.() -> Unit)? = null, sign: @Composable () -> Unit = {}, actions: @Composable () -> Unit = {}) {
     val p = LocalPalette.current
     Row(
         modifier = Modifier.fillMaxWidth().background(p.band).padding(horizontal = 6.dp).height(52.dp),
@@ -136,6 +136,7 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, middle: (@Composable Row
             title, style = MaterialTheme.typography.titleMedium, color = p.ink, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
         )
+        sign()
         Dock(Modifier.padding(end = 4.dp), fill = false) { actions() }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))

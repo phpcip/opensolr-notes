@@ -73,7 +73,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     }, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(12.dp))
                 }
-                GhostButton(stringResource(R.string.sync_now), onClick = { vm.syncNow() }, modifier = Modifier.fillMaxWidth())
+                GhostButton(stringResource(R.string.sync_now), onClick = { vm.syncNow(byHand = true) }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(12.dp))
                 GhostButton(stringResource(R.string.sign_out), onClick = { confirmSignOut = true }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))

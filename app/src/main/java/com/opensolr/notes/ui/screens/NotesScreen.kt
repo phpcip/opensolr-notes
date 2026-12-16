@@ -108,10 +108,10 @@ fun NotesScreen(vm: AppViewModel) {
     androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty()) { selected = emptySet() }
     Column(Modifier.fillMaxSize()) {
         if (selected.isNotEmpty()) {
-            TopBar(stringResource(R.string.selected_count, selected.size), onBack = { selected = emptySet() })
-        } else TopBar(stringResource(R.string.app_name)) {
-            // sync or search in progress
-            if (vm.searching && !vm.syncing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = p.accent, strokeWidth = 2.dp)
+            TopBar(stringResource(R.string.selected_count, selected.size), onBack = { selected = emptySet() }, sign = { SyncSign(vm) })
+        } else TopBar(stringResource(R.string.app_name), sign = { SyncSign(vm) }) {
+            // a search in progress; during a pull the spinner over the list says it
+            if (vm.searching && !vm.pulled) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = p.accent, strokeWidth = 2.dp)
             IconBtn(R.drawable.ic_add, { vm.open(null) }, strong = true)
             IconBtn(R.drawable.ic_settings, { vm.go(Screen.Settings) })
         }
@@ -149,7 +149,7 @@ fun NotesScreen(vm: AppViewModel) {
         vm.problem?.let { Notice(it); Hairline() }
         val found = if (vm.hits != null) vm.found() else null
         // Pull down: the index is synced (changes from the web editor or another phone come in) and the list reloads.
-        com.opensolr.notes.ui.RefreshBox(refreshing = vm.syncing, onRefresh = { vm.syncNow(); if (vm.query.isNotBlank()) vm.search(vm.query) }, modifier = Modifier.fillMaxWidth().weight(1f)) {
+        com.opensolr.notes.ui.RefreshBox(refreshing = vm.pulled, onRefresh = { vm.syncNow(byHand = true); if (vm.query.isNotBlank()) vm.search(vm.query) }, modifier = Modifier.fillMaxWidth().weight(1f)) {
             if (found != null) {
                 val resultState = androidx.compose.foundation.lazy.rememberLazyListState()
                 val aiCard = found.isNotEmpty() && vm.prefs.vectorAllowed
@@ -294,6 +294,14 @@ fun NotesScreen(vm: AppViewModel) {
             }
             linkNote?.let { one -> com.opensolr.notes.ui.NoteLinkDialog(vm, one) { linkNote = null } }
         }
+    }
+}
+
+/** A sync running on its own: a still sign in a place kept for it, so nothing moves when it comes or goes. */
+@Composable
+private fun SyncSign(vm: AppViewModel) {
+    Box(Modifier.padding(horizontal = 8.dp).size(20.dp)) {
+        if (vm.syncing && !vm.pulled) Icon(painterResource(R.drawable.ic_redo), contentDescription = null, tint = LocalPalette.current.accent)
     }
 }
 

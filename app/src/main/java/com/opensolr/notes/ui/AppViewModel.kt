@@ -80,6 +80,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var loadingMore = false
     var searching by mutableStateOf(false); private set
     var syncing by mutableStateOf(false); private set
+    /** A sync asked for by hand, or a pull while one runs: only these turn the spinner over the list. */
+    var pulled by mutableStateOf(false); private set
     /** A spinner over the whole screen while an action runs (opening, saving, deleting a note). */
     var busy by mutableStateOf(false); private set
     var problem by mutableStateOf<String?>(null); private set
@@ -323,8 +325,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun syncNow() {
-        if (!prefs.signedIn || syncing) return
+    fun syncNow(byHand: Boolean = false) {
+        if (!prefs.signedIn) return
+        if (byHand) pulled = true
+        if (syncing) return
         viewModelScope.launch(Guard) {
             syncing = true
             try {
@@ -342,6 +346,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 problem = e.message
             } finally {
                 syncing = false
+                pulled = false
             }
         }
     }
