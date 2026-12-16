@@ -2,11 +2,12 @@ package com.opensolr.notes.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
@@ -14,13 +15,17 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Held this long without moving, a note starts a selection. */
 private const val SELECT_HOLD_MS = 300L
 private val DRAG_EDGE = 72.dp
-private val DRAG_STEP = 14.dp
+/** A second of scrolling with the finger at the very edge of the list. */
+private val DRAG_SPEED = 875.dp
+/** A frame that came later than this many seconds moves the list no further than one that took this long. */
+private const val DRAG_FRAME_MAX = 0.05f
 /** A long press this close to the right edge belongs to the row's grip (moving the note), not to the selection. */
 private val GRIP_WIDTH = 56.dp
 
@@ -40,7 +45,7 @@ fun Modifier.dragSelect(
     val at = remember { mutableStateOf<Offset?>(null) }
     val anchorIndex = remember { mutableStateOf<Int?>(null) }
     val edgePx = with(LocalDensity.current) { DRAG_EDGE.toPx() }
-    val stepPx = with(LocalDensity.current) { DRAG_STEP.toPx() }
+    val fullSpeed = with(LocalDensity.current) { DRAG_SPEED.toPx() }
     val gripPx = with(LocalDensity.current) { GRIP_WIDTH.toPx() }
 
     fun indexAt(point: Offset): Int? {
@@ -54,6 +59,17 @@ fun Modifier.dragSelect(
         val anchor = anchorIndex.value ?: return null
         val here = indexAt(point) ?: return null
         return (minOf(anchor, here)..maxOf(anchor, here)).mapNotNull { idAt(it) }
+    }
+
+    // pixels a second the list scrolls with the finger at [point]: nothing in the middle, faster the deeper into an edge
+    fun edgeSpeed(point: Offset?): Float {
+        if (point == null) return 0f
+        val height = listState.layoutInfo.viewportSize.height
+        return when {
+            point.y < edgePx -> -(edgePx - point.y) / edgePx * fullSpeed
+            point.y > height - edgePx -> (point.y - (height - edgePx)) / edgePx * fullSpeed
+            else -> 0f
+        }
     }
 
     this.pointerInput(Unit) {
@@ -75,20 +91,24 @@ fun Modifier.dragSelect(
             at.value = down.position
             onStart(startId)
             var covered = 1
+            // one scroll for as long as the finger stays at the edge, moved inside each frame by the time that frame took
             val scrolling = scope.launch {
                 while (true) {
-                    val point = at.value ?: break
-                    val height = listState.layoutInfo.viewportSize.height.toFloat()
-                    val speed = when {
-                        point.y < edgePx -> -(edgePx - point.y) / edgePx * stepPx
-                        point.y > height - edgePx -> (point.y - (height - edgePx)) / edgePx * stepPx
-                        else -> 0f
+                    snapshotFlow { edgeSpeed(at.value) }.first { it != 0f }
+                    listState.scroll {
+                        var last = 0L
+                        var atEdge = true
+                        while (atEdge) withFrameNanos { now ->
+                            val point = at.value
+                            val pace = edgeSpeed(point)
+                            atEdge = pace != 0f
+                            if (point != null && atEdge && last != 0L) {
+                                scrollBy(pace * ((now - last) / 1e9f).coerceAtMost(DRAG_FRAME_MAX))
+                                idsTo(point)?.let { ids -> if (ids.size != covered) { covered = ids.size; onRange(ids) } }
+                            }
+                            last = now
+                        }
                     }
-                    if (speed != 0f) {
-                        listState.scrollBy(speed)
-                        idsTo(point)?.let { ids -> if (ids.size != covered) { covered = ids.size; onRange(ids) } }
-                    }
-                    androidx.compose.runtime.withFrameNanos { }
                 }
             }
             try {
