@@ -1,0 +1,7 @@
+Writing stays smooth in long notes and in notes with many pictures.
+
+The list keeps its place behind a note, the settings and a search, and no note shows twice.
+
+Ticking a box in a note with broken formatting no longer closes the app.
+
+Every text of the app is now in all seven languages.
