@@ -46,6 +46,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,14 +89,16 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** Every note, newest first; a search runs in the index; chips filter by when the note was written. */
-@kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun NotesScreen(vm: AppViewModel) {
     val p = LocalPalette.current
     val view = LocalView.current
     var showFilters by remember { mutableStateOf(false) }
     // Notes picked by a long tap; while any is picked a tap picks or unpicks, and the bar offers Delete
+    // Every note of a drag changes [selected]: only the count, and the row whose tick changed, watch it.
     var selected by remember { mutableStateOf(setOf<String>()) }
+    val selecting by remember { derivedStateOf { selected.isNotEmpty() } }
     var confirmMany by remember { mutableStateOf(false) }
     val pick: (String) -> Unit = { id -> Haptics.tick(view, true); selected = if (id in selected) selected - id else selected + id }
     // A long press, then a drag: the range from the first note to the finger is picked, or unpicked when the first was picked
@@ -104,16 +107,16 @@ fun NotesScreen(vm: AppViewModel) {
     val dragStart: (String) -> Unit = { id -> Haptics.tick(view, true); dragBase = selected; dragUnpick = id in selected; selected = if (dragUnpick) selected - id else selected + id }
     val dragRange: (List<String>) -> Unit = { ids -> Haptics.tick(view, false); dragBase?.let { base -> selected = if (dragUnpick) base - ids.toSet() else base + ids } }
     val dragEnd: () -> Unit = { dragBase = null }
-    androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty()) { selected = emptySet() }
+    androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
     Column(Modifier.fillMaxSize()) {
-        if (selected.isNotEmpty()) {
+        Alone { if (selecting) {
             TopBar(stringResource(R.string.selected_count, selected.size), onBack = { selected = emptySet() }, sign = { SyncSign(vm) })
         } else TopBar(stringResource(R.string.app_name), sign = { SyncSign(vm) }) {
             // a search in progress; during a pull the spinner over the list says it
             if (vm.searching && !vm.pulled) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = p.accent, strokeWidth = 2.dp)
             IconBtn(R.drawable.ic_add, { vm.open(null) }, strong = true)
             IconBtn(R.drawable.ic_settings, { vm.go(Screen.Settings) })
-        }
+        } }
         if (confirmMany) {
             ConfirmDialog(
                 title = pluralStringResource(R.plurals.delete_notes_q, selected.size, selected.size), text = stringResource(R.string.delete_notes_text), action = stringResource(R.string.delete),
@@ -148,11 +151,11 @@ fun NotesScreen(vm: AppViewModel) {
         vm.problem?.let { Notice(it); Hairline() }
         val found = if (vm.hits != null) vm.found else null
         // kept here, so the list is where it was when the results over it close
-        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState(prefetchStrategy = com.opensolr.notes.ui.rememberRowAhead())
         // Pull down: the index is synced (changes from the web editor or another phone come in) and the list reloads.
         com.opensolr.notes.ui.RefreshBox(refreshing = vm.pulled, onRefresh = { vm.syncNow(byHand = true); if (vm.query.isNotBlank()) vm.search(vm.query) }, modifier = Modifier.fillMaxWidth().weight(1f)) {
             if (found != null) {
-                val resultState = androidx.compose.foundation.lazy.rememberLazyListState()
+                val resultState = androidx.compose.foundation.lazy.rememberLazyListState(prefetchStrategy = com.opensolr.notes.ui.rememberRowAhead())
                 val aiCard = found.isNotEmpty() && vm.prefs.vectorAllowed
                 val aiLabel = stringResource(R.string.ai_hints)
                 // The scroller's map of the list, in the order of its items; results are titled by the month of the note.
@@ -173,7 +176,8 @@ fun NotesScreen(vm: AppViewModel) {
                         AiHintsCard(vm.aiText, vm.aiRunning, onAsk = { vm.askAi() }, onClose = { vm.stopAi() })
                     }
                     items(found, key = { it.first.id }) { (note, snippet) ->
-                        NoteRow(vm, note, snippet, onOpen = { if (selected.isNotEmpty()) pick(note.id) else vm.open(note.id) }, picked = note.id in selected, linked = note.id in vm.linkedNotes)
+                        val picked by remember(note.id) { derivedStateOf { note.id in selected } }
+                        NoteRow(vm, note, snippet, onOpen = { if (selected.isNotEmpty()) pick(note.id) else vm.open(note.id) }, picked = picked, linked = note.id in vm.linkedNotes)
                     }
                 }
                 FastScroller(resultState, resultIndex)
@@ -231,6 +235,7 @@ fun NotesScreen(vm: AppViewModel) {
                     if (vm.notes.isEmpty()) item { Empty(stringResource(R.string.no_notes)) }
                     items(vm.notes, key = { it.id }) { note ->
                         val isDragged = dragging == note.id
+                        val picked by remember(note.id) { derivedStateOf { note.id in selected } }
                         Box(
                             Modifier
                                 .then(if (isDragged) Modifier else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
@@ -240,7 +245,7 @@ fun NotesScreen(vm: AppViewModel) {
                             SwipeRow(
                                 onDelete = { confirmDelete = note.id },
                             ) {
-                                NoteRow(vm, note, null, onOpen = { if (selected.isNotEmpty()) pick(note.id) else vm.open(note.id) }, picked = note.id in selected, linked = note.id in vm.linkedNotes) {
+                                NoteRow(vm, note, null, onOpen = { if (selected.isNotEmpty()) pick(note.id) else vm.open(note.id) }, picked = picked, linked = note.id in vm.linkedNotes) {
                                     // The grip: three lines at the right of the row. Held still or dragged, the note is caught
                                     // (a double knock, the row lifted) and then follows the finger.
                                     Box(
@@ -284,7 +289,7 @@ fun NotesScreen(vm: AppViewModel) {
             }
         }
         // While notes are picked: the dock at the bottom, as in Opensolr Photos — Share, then Delete
-        if (selected.isNotEmpty()) {
+        Alone { if (selecting) {
             var sharing by remember { mutableStateOf(false) }
             var linkNote by remember { mutableStateOf<String?>(null) }
             com.opensolr.notes.ui.Dock(Modifier.readable().fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -297,9 +302,13 @@ fun NotesScreen(vm: AppViewModel) {
                     onLink = ids.singleOrNull()?.let { one -> { sharing = false; linkNote = one } })
             }
             linkNote?.let { one -> com.opensolr.notes.ui.NoteLinkDialog(vm, one) { linkNote = null } }
-        }
+        } }
     }
 }
+
+/** A part of the screen of its own: what it reads, when it changes, draws this part again and nothing around it. */
+@Composable
+private fun Alone(content: @Composable () -> Unit) = content()
 
 /** A sync running on its own: a still sign in a place kept for it, so nothing moves when it comes or goes. */
 @Composable

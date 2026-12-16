@@ -3,9 +3,11 @@ package com.opensolr.notes.ui
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -42,8 +44,12 @@ fun Modifier.dragSelect(
     onEnd: () -> Unit,
 ): Modifier = composed {
     val scope = rememberCoroutineScope()
+    // the gesture outlives recompositions: it always asks the list and calls the callbacks of the latest one
+    val idNow by rememberUpdatedState(idAt)
+    val startNow by rememberUpdatedState(onStart)
+    val rangeNow by rememberUpdatedState(onRange)
+    val endNow by rememberUpdatedState(onEnd)
     val at = remember { mutableStateOf<Offset?>(null) }
-    val anchorIndex = remember { mutableStateOf<Int?>(null) }
     val edgePx = with(LocalDensity.current) { DRAG_EDGE.toPx() }
     val fullSpeed = with(LocalDensity.current) { DRAG_SPEED.toPx() }
     val gripPx = with(LocalDensity.current) { GRIP_WIDTH.toPx() }
@@ -53,12 +59,6 @@ fun Modifier.dragSelect(
         if (items.isEmpty()) return null
         items.firstOrNull { point.y >= it.offset && point.y <= it.offset + it.size }?.let { return it.index }
         return items.lastOrNull { it.offset <= point.y }?.index ?: items.first().index
-    }
-
-    fun idsTo(point: Offset): List<String>? {
-        val anchor = anchorIndex.value ?: return null
-        val here = indexAt(point) ?: return null
-        return (minOf(anchor, here)..maxOf(anchor, here)).mapNotNull { idAt(it) }
     }
 
     // pixels a second the list scrolls with the finger at [point]: nothing in the middle, faster the deeper into an edge
@@ -72,7 +72,7 @@ fun Modifier.dragSelect(
         }
     }
 
-    this.pointerInput(Unit) {
+    this.pointerInput(listState) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (listState.isScrollInProgress || down.position.x > size.width - gripPx) return@awaitEachGesture
@@ -86,11 +86,21 @@ fun Modifier.dragSelect(
             }
             if (left != null) return@awaitEachGesture
             val startIndex = indexAt(down.position) ?: return@awaitEachGesture
-            val startId = idAt(startIndex) ?: return@awaitEachGesture
-            anchorIndex.value = startIndex
+            val startId = idNow(startIndex) ?: return@awaitEachGesture
             at.value = down.position
-            onStart(startId)
-            var covered = 1
+            startNow(startId)
+            var reached = startIndex
+            var covered = listOf(startId)
+
+            // the range is put together again only when the finger gets to another row
+            fun spread(point: Offset) {
+                val here = indexAt(point) ?: return
+                if (here == reached) return
+                reached = here
+                val ids = (minOf(startIndex, here)..maxOf(startIndex, here)).mapNotNull { idNow(it) }
+                if (ids != covered) { covered = ids; rangeNow(ids) }
+            }
+
             // one scroll for as long as the finger stays at the edge, moved inside each frame by the time that frame took
             val scrolling = scope.launch {
                 while (true) {
@@ -104,7 +114,7 @@ fun Modifier.dragSelect(
                             atEdge = pace != 0f
                             if (point != null && atEdge && last != 0L) {
                                 scrollBy(pace * ((now - last) / 1e9f).coerceAtMost(DRAG_FRAME_MAX))
-                                idsTo(point)?.let { ids -> if (ids.size != covered) { covered = ids.size; onRange(ids) } }
+                                spread(point)
                             }
                             last = now
                         }
@@ -117,14 +127,12 @@ fun Modifier.dragSelect(
                     change.consume()
                     if (!change.pressed) break
                     at.value = change.position
-                    val ids = idsTo(change.position) ?: continue
-                    if (ids.size != covered) { covered = ids.size; onRange(ids) }
+                    spread(change.position)
                 }
             } finally {
                 scrolling.cancel()
                 at.value = null
-                anchorIndex.value = null
-                onEnd()
+                endNow()
             }
         }
     }
