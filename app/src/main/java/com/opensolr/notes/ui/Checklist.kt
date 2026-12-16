@@ -221,10 +221,12 @@ object Checklist {
     /** Where the item whose tag starts at [tagAt] is in its list, counted from 0. */
     fun indexInList(t: String, tagAt: Int): Int? = inList(t, tagAt)?.from
 
+    private val dataAt = Regex("""\bdata-at\s*=\s*["']?(\d{1,4})""", RegexOption.IGNORE_CASE)
+
     /** The place a ticked box's item had in its list when it was ticked, kept in its tag (data-at). */
     fun keptAt(t: String, tagAt: Int): Int? {
         val m = boxTag.matchAt(t, tagAt) ?: return null
-        return Regex("""\bdata-at\s*=\s*["']?(\d{1,4})""", RegexOption.IGNORE_CASE).find(m.groupValues[1])?.groupValues?.get(1)?.toIntOrNull()
+        return dataAt.find(m.groupValues[1])?.groupValues?.get(1)?.toIntOrNull()
     }
 
     /**
@@ -246,9 +248,11 @@ object Checklist {
         return moveTo(v, tagAt, l, if (p > l.from) p + 1 else p)
     }
 
+    private val boxedLine = Regex("(?m)^[☐☑☒]")
+
     /** Plain text pasted in: a line that starts with a box (copied from a checklist) gets its box back. */
     fun fromPlain(text: String): String {
-        if (!Regex("(?m)^[☐☑☒]").containsMatchIn(text)) return text
+        if (!boxedLine.containsMatchIn(text)) return text
         return text.lines().joinToString("\n") { l ->
             val c = l.firstOrNull()
             if (c == '☐' || c == '☑' || c == '☒') {

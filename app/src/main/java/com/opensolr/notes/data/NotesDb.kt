@@ -381,19 +381,28 @@ object NoteText {
         return if (cp != null && cp in 1..0x10FFFF) String(Character.toChars(cp)) else e
     }
 
+    private val typeCheckbox = Regex("""\btype\s*=\s*(?:"checkbox"|'checkbox'|checkbox(?=[\s/>]|$))""", RegexOption.IGNORE_CASE)
+    private val checkedRe = Regex("""(?:^|\s)checked(?:\s*=|\s|/|$)""", RegexOption.IGNORE_CASE)
+
     /** A checklist box: true when ticked, false when not, null when the input is not a checkbox. */
     fun checkbox(attrs: String): Boolean? {
-        if (!Regex("""\btype\s*=\s*(?:"checkbox"|'checkbox'|checkbox(?=[\s/>]|$))""", RegexOption.IGNORE_CASE).containsMatchIn(attrs)) return null
-        return Regex("""(?:^|\s)checked(?:\s*=|\s|/|$)""", RegexOption.IGNORE_CASE).containsMatchIn(attrs)
+        if (!typeCheckbox.containsMatchIn(attrs)) return null
+        return checkedRe.containsMatchIn(attrs)
     }
+
+    private val hrefRe = Regex("""href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", RegexOption.IGNORE_CASE)
+    private val schemeRe = Regex("^(https?:|mailto:)", RegexOption.IGNORE_CASE)
 
     /** The address of a link tag's attributes, when it is http, https or mailto. */
     fun href(attrs: String): String {
-        val v = Regex("""href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", RegexOption.IGNORE_CASE).find(attrs) ?: return ""
+        val v = hrefRe.find(attrs) ?: return ""
         val raw = v.groupValues[1].ifEmpty { v.groupValues[2] }.ifEmpty { v.groupValues[3] }
         val url = entityRe.replace(raw) { entity(it.value) }.trim()
-        return if (Regex("^(https?:|mailto:)", RegexOption.IGNORE_CASE).containsMatchIn(url)) url else ""
+        return if (schemeRe.containsMatchIn(url)) url else ""
     }
+
+    private val trailingBlanks = Regex("[ \t]+\n")
+    private val manyBreaks = Regex("\n{3,}")
 
     /** The note's text: no tags, entities read, blocks and line breaks on their own lines. */
     fun plain(text: String): String {
@@ -409,7 +418,7 @@ object NoteText {
             }
         }
         s = entityRe.replace(s) { entity(it.value) }.replace('\u00A0', ' ')
-        return s.replace(Regex("[ \t]+\n"), "\n").replace(Regex("\n{3,}"), "\n\n").trim('\n')
+        return s.replace(trailingBlanks, "\n").replace(manyBreaks, "\n\n").trim('\n')
     }
 
     fun sentences(text: String): List<String> = plain(text).trim().split(sentenceEnd).map { it.trim() }.filter { it.isNotEmpty() }

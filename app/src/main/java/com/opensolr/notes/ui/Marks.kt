@@ -44,8 +44,10 @@ object Marks {
     const val PIC_SPAN = 8
     val PIC_RUN = PIC_CHAR.toString().repeat(PIC_SPAN)
     private val picSrc = Regex("""\bsrc\s*=\s*["']pic:([a-f0-9]{32})["']""", RegexOption.IGNORE_CASE)
-    private fun intAttr(attrs: String, name: String): Int =
-        Regex("""\b$name\s*=\s*["']?(\d{1,4})""", RegexOption.IGNORE_CASE).find(attrs)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    private val picWidth = Regex("""\bwidth\s*=\s*["']?(\d{1,4})""", RegexOption.IGNORE_CASE)
+    private val picHeight = Regex("""\bheight\s*=\s*["']?(\d{1,4})""", RegexOption.IGNORE_CASE)
+    private val picSize = Regex("""\bdata-size\s*=\s*["']?(\d{1,4})""", RegexOption.IGNORE_CASE)
+    private fun intAttr(attrs: String, re: Regex): Int = re.find(attrs)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
     /** How tall a picture's line is in the editor: as wide as the text at most, never larger than the picture itself. */
     data class PicLayout(val maxWidthPx: Float, val density: Float, val fontScale: Float, val advance: Float = 0.6f) {
@@ -58,11 +60,13 @@ object Marks {
         fun heightPx(w: Int, h: Int, size: Int = 0): Float = if (w > 0 && h > 0) widthPx(w, h, size) * h / w else widthPx(w, h, size) * 0.75f
     }
 
+    private val sizeAttr = Regex("""\s+data-size\s*=\s*["']?\d*["']?""", RegexOption.IGNORE_CASE)
+
     /** The note's text with the picture [id] given [size] (a share of the text's width, 100 = full); its tag otherwise as it was. */
     fun withPicSize(text: String, id: String, size: Int): String {
         val re = Regex("""<img\b[^>]*\bsrc\s*=\s*["']pic:$id["'][^>]*>""", RegexOption.IGNORE_CASE)
         return re.replace(text) { m ->
-            val bare = m.value.replace(Regex("""\s+data-size\s*=\s*["']?\d*["']?""", RegexOption.IGNORE_CASE), "")
+            val bare = m.value.replace(sizeAttr, "")
             if (size in 10..99) bare.removeSuffix(">").removeSuffix("/").trimEnd() + " data-size=\"" + size + "\">" else bare
         }
     }
@@ -127,7 +131,7 @@ object Marks {
                             val pm = picSrc.find(m.groupValues[3])
                             if (pm != null) {
                                 val a = m.groupValues[3]
-                                pics.add(AnnotatedString.Range(pm.groupValues[1] + "|" + intAttr(a, "width") + "|" + intAttr(a, "height") + "|" + intAttr(a, "data-size"), out.length, out.length + PIC_SPAN))
+                                pics.add(AnnotatedString.Range(pm.groupValues[1] + "|" + intAttr(a, picWidth) + "|" + intAttr(a, picHeight) + "|" + intAttr(a, picSize), out.length, out.length + PIC_SPAN))
                                 out.append(PIC_RUN)
                                 afterPic = true
                             } else out.append("[image]")
