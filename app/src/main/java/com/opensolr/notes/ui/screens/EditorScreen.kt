@@ -94,6 +94,8 @@ import com.opensolr.notes.ui.theme.LocalPalette
 private const val BOX_TICK_MS = 650
 private const val BOX_DRAWN = 0.6f
 private const val BOX_UNTICK_MS = 300
+/** The characters all the undo steps of a note may hold together: 200 steps for a note up to 80,000 characters. */
+private const val UNDO_CHARS = 16_000_000L
 
 @Composable
 fun EditorScreen(vm: AppViewModel, id: String?) {
@@ -121,7 +123,8 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
         val now = System.currentTimeMillis()
         if (!(coalesce && now - lastEditAt < 700 && undo.isNotEmpty())) {
             undo.addLast(previous)
-            if (undo.size > 200) undo.removeFirst()
+            // a very long note keeps fewer steps, never less than 20: each is the whole text
+            while (undo.size > 200 || (undo.size > 20 && undo.sumOf { it.text.length.toLong() } > UNDO_CHARS)) undo.removeFirst()
         }
         lastEditAt = now
         redo.clear()
