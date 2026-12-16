@@ -106,8 +106,8 @@ class NotesDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "
         return stamps.mapNotNull { s -> byId[s.id]?.let { if (it.synced == s.synced && it.createdAt == s.created) it else it.copy(synced = s.synced, createdAt = s.created) } }
     }
 
-    /** New notes (no place yet) newest first; then the phone's own order. */
-    private val ORDER_SQL = "$HAS_PLACE, position ASC, created_at DESC"
+    /** New notes (no place yet) newest first; then the phone's own order; the id last, so no two notes ever change places between two pages. */
+    private val ORDER_SQL = "$HAS_PLACE, position ASC, created_at DESC, id"
 
     /** The phone's order of all its notes, as listed: every note gets its place, so a later move keeps the rest where they are. */
     /** The order of the notes on screen; every placed note not among them keeps its order, behind them. */

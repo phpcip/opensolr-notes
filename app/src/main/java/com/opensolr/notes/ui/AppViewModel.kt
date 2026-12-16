@@ -141,7 +141,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val page = runCatching { db.lines(f.from, f.to, limit = NotesDb.PAGE, offset = offset) }
             withContext(Dispatchers.Main) {
                 loadingMore = false
-                page.getOrThrow().let { if (notes.size == offset) { notes = notes + it; notesEnd = it.size < NotesDb.PAGE } }
+                page.getOrThrow().let { rows ->
+                    if (notes.size != offset) return@let
+                    // a sync may have put notes above since: what is shown already does not come twice
+                    val shown = notes.mapTo(HashSet()) { it.id }
+                    notes = notes + rows.filter { it.id !in shown }
+                    notesEnd = rows.size < NotesDb.PAGE
+                }
             }
         }
     }
@@ -258,7 +264,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val have = notes + found.map { it.first }
         return withContext(Dispatchers.IO) {
             val byId = db.linesOf(h.map { it.id }, have).associateBy { it.id }
-            h.mapNotNull { hit -> byId[hit.id]?.let { it to hit.snippet } }
+            // the index may give a note again on a later page: its row stands once
+            h.distinctBy { it.id }.mapNotNull { hit -> byId[hit.id]?.let { it to hit.snippet } }
         }
     }
 
