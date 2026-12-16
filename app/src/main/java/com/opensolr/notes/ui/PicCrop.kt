@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -55,6 +56,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.opensolr.notes.R
 import com.opensolr.notes.data.Pics
 import com.opensolr.notes.ui.theme.LocalPalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -262,15 +265,38 @@ fun NoteThumb(vm: AppViewModel, id: String, modifier: Modifier) {
     }
 }
 
-/** A picture of the note, from the phone or from Opensolr; a quiet box while it comes, or when it cannot be had now. */
+/** A picture decoded no larger than it was shown: enough for a place up to [upTo] pixels wide. */
+class ShownPic(val image: androidx.compose.ui.graphics.ImageBitmap, val upTo: Float)
+
+/** The pictures of the open note as they were last decoded: kept while it is open, in an eighth of the memory at most. */
+class ShownPics : android.util.LruCache<String, ShownPic>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
+    override fun sizeOf(key: String, value: ShownPic) = value.image.width * value.image.height * 4
+
+    /** The picture for a place [width] pixels wide: from memory, from the phone, or read from Opensolr once; null when it cannot be had now. */
+    suspend fun load(c: Context, api: com.opensolr.notes.net.OpensolrApi, index: String, id: String, width: Float): ShownPic? = withContext(Dispatchers.IO) {
+        get(id)?.let { if (width <= it.upTo) return@withContext it }
+        val f = Pics.file(c, id) ?: Pics.bytes(c, api, index, id)?.let { Pics.file(c, id) } ?: return@withContext null
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.path, o)
+        var s = 1
+        while (o.outWidth / (s * 2) >= max(width, 1f)) s *= 2
+        val b = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = s })?.asImageBitmap() ?: return@withContext null
+        ShownPic(b, if (s == 1) Float.MAX_VALUE else (o.outWidth / s).toFloat()).also { put(id, it) }
+    }
+}
+
+/** A picture of the note in a place [width] pixels wide, from the phone or from Opensolr; a quiet box while it comes, or when it cannot be had now. */
 @Composable
-fun NotePic(vm: AppViewModel, id: String, modifier: Modifier) {
+fun NotePic(vm: AppViewModel, id: String, width: Float, kept: ShownPics, modifier: Modifier) {
     val p = LocalPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, id) {
-        value = Pics.bitmap(context, vm.api, vm.prefs.indexName, id)
+    var pic by remember(id) { mutableStateOf(kept.get(id)) }
+    val enough = pic.let { it != null && width <= it.upTo }
+    // made larger than the copy in hand is good for, it is read again, and that copy stays until the new one comes
+    LaunchedEffect(id, enough, pic) {
+        if (!enough) kept.load(context, vm.api, vm.prefs.indexName, id, width)?.let { pic = it }
     }
-    val b = bmp
+    val b = pic?.image
     if (b != null) {
         Image(b, contentDescription = null, contentScale = ContentScale.Fit, alignment = Alignment.TopStart, modifier = modifier)
     } else {

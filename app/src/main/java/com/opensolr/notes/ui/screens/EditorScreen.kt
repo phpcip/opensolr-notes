@@ -627,14 +627,19 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 val l = layout
                 if (l == null) emptyMap() else l.layoutInput.text.getStringAnnotations(Marks.PIC, 0, l.layoutInput.text.length).associate { it.item to it.start }
             }
-            // every picture laid out: its id and size, where its line starts, and where it starts in that line
-            data class PicRow(val item: String, val top: Float, val bottom: Float, val x: Float)
+            // every picture laid out: its id and size, how many times it came before in the note, where its line starts, and where it starts in that line
+            data class PicRow(val item: String, val nth: Int, val top: Float, val bottom: Float, val x: Float)
+            val shownPics = remember { com.opensolr.notes.ui.ShownPics() }
             val picRows = remember(layout) {
                 val l = layout
+                val times = HashMap<String, Int>()
                 if (l == null) emptyList() else l.layoutInput.text.getStringAnnotations(Marks.PIC, 0, l.layoutInput.text.length).map { a ->
                     val at = a.start.coerceIn(0, l.layoutInput.text.length)
                     val line = l.getLineForOffset(at)
-                    PicRow(a.item, l.getLineTop(line), l.getLineBottom(line), l.getHorizontalPosition(at, true))
+                    val id = a.item.substringBefore('|')
+                    val nth = times[id] ?: 0
+                    times[id] = nth + 1
+                    PicRow(a.item, nth, l.getLineTop(line), l.getLineBottom(line), l.getHorizontalPosition(at, true))
                 }
             }
             // the placeholder of the first picture measured: when it is not as wide as asked, the block's width per em is corrected
@@ -991,17 +996,15 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                         derivedStateOf { picRows.filter { r -> val y = r.top - scroll.value; y + sizeOf(r).second > 0 && y < viewportH } }
                     }
                     inView.forEach { r ->
-                        androidx.compose.runtime.key(r.item, r.top) {
+                        // the same picture while the note changes around it: moved or made larger it stays on screen, never read again from the start
+                        val id = r.item.substringBefore('|')
+                        androidx.compose.runtime.key(id, r.nth) {
                         val (wPx, hPx) = sizeOf(r)
-                        fun x() = r.x - (if (wrap) 0 else hScroll.value)
-                        fun y() = r.top - scroll.value
-                        val parts = r.item.split('|')
-                        val id = parts[0]
                         val on = picOn == id
-                            val m = Modifier.offset { androidx.compose.ui.unit.IntOffset(x().toInt(), y().toInt()) }
+                            val m = Modifier.offset { androidx.compose.ui.unit.IntOffset((r.x - (if (wrap) 0 else hScroll.value)).toInt(), (r.top - scroll.value).toInt()) }
                                 // its own size even when taller than the view (size() would squeeze it into the view)
                                 .wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(with(dens) { wPx.toDp() }, with(dens) { hPx.toDp() })
-                            com.opensolr.notes.ui.NotePic(vm, id, m)
+                            com.opensolr.notes.ui.NotePic(vm, id, wPx, shownPics, m)
                             // inside the selection: the selection's tint over it, as over text
                             val at = picAt[r.item]
                             if (at != null && picSel.first <= at && at < picSel.second) Box(m.background(p.accent.copy(alpha = 0.35f)))
@@ -1010,7 +1013,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                                 // the corner to drag: its width as a share of the text's, its proportions kept
                                 val handle = with(dens) { 22.dp.toPx() }
                                 Box(
-                                    Modifier.offset { androidx.compose.ui.unit.IntOffset((x() + wPx - handle / 2).toInt(), (y() - handle / 2).toInt()) }
+                                    Modifier.offset { androidx.compose.ui.unit.IntOffset((r.x - (if (wrap) 0 else hScroll.value) + wPx - handle / 2).toInt(), (r.top - scroll.value - handle / 2).toInt()) }
                                         .size(22.dp).background(p.accent).border(2.dp, androidx.compose.ui.graphics.Color.White)
                                 )
                             }
