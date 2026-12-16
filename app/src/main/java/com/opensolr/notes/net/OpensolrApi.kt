@@ -139,10 +139,11 @@ class OpensolrApi(private val prefs: AppPrefs) {
         if (!obj(text).optBoolean("status")) throw ServiceException(message(text))
     }
 
-    /** The JPEG of one picture of the index's notes; null when Opensolr has no such picture. */
+    /** The JPEG of one picture of the index's notes; null when Opensolr has no such picture. A small copy no longer wanted is not waited for. */
     suspend fun notesPic(name: String, pic: String, thumb: Boolean = false): ByteArray? = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(AI + "notes_pic").post(form { add("index_name", name); add("pic", pic); if (thumb) add("thumb", "1") }).build()
-        Http.client.newCall(request).execute().use { r ->
+        val call = Http.client.newCall(request)
+        val read = { r: okhttp3.Response ->
             val bytes = r.body?.bytes() ?: ByteArray(0)
             when {
                 r.code == 200 && bytes.size > 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() -> bytes
@@ -154,6 +155,16 @@ class OpensolrApi(private val prefs: AppPrefs) {
                 }
             }
         }
+        if (thumb) stoppable(call, read) else call.execute().use(read)
+    }
+
+    /** [call] answered and read, or closed the moment its coroutine is cancelled. */
+    private suspend fun <T> stoppable(call: okhttp3.Call, read: (okhttp3.Response) -> T): T = kotlinx.coroutines.suspendCancellableCoroutine { c ->
+        c.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) = c.resumeWith(Result.failure(e))
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) = c.resumeWith(runCatching { response.use(read) })
+        })
     }
 
     /** A link of one note (https://notes.opensolr.com/n/<token>), opened in a browser by anyone who has it. */

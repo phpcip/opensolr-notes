@@ -10,7 +10,9 @@ import com.opensolr.notes.net.OpensolrApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -25,6 +27,8 @@ object Pics {
     val ID = Regex("^[a-f0-9]{32}$")
     private val inText = Regex("""<img\b[^>]*\bsrc\s*=\s*["']pic:([a-f0-9]{32})["']""", RegexOption.IGNORE_CASE)
     private val sendLock = Mutex()
+    /** Small copies made or read from Opensolr at the same time; the rest wait, and those that scrolled away never start. */
+    private val few = Semaphore(4)
     private val cache = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
@@ -105,7 +109,8 @@ object Pics {
     suspend fun thumb(c: Context, api: OpensolrApi, index: String, id: String): ImageBitmap? = withContext(Dispatchers.IO) {
         cache.get("t:$id")?.let { return@withContext it }
         val tf = File(kept(c), "$id.t.jpg")
-        if (!tf.isFile) {
+        if (!tf.isFile) few.withPermit {
+            if (tf.isFile) return@withPermit
             val full = file(c, id)
             val bytes: ByteArray? = if (full != null) {
                 runCatching {
