@@ -13,6 +13,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import com.opensolr.notes.data.NoteText
 import com.opensolr.notes.data.each
@@ -223,8 +224,9 @@ object Marks {
         spans.forEach { b.addStyle(it.item, it.start, it.end) }
         links.forEach { b.addStringAnnotation("url", it.item, it.start, it.end) }
         boxes.forEach {
-            // in the editor the box is drawn over its character (EditorScreen), which only holds its place
-            b.addStyle(SpanStyle(color = if (spaced) Color.Transparent else linkColor, fontWeight = FontWeight.Bold, fontSize = 1.5.em), it.start, it.end)
+            // in the editor the box is drawn over its character (EditorScreen), which only holds its place; it is drawn larger
+            // than that character, so the character is made wider (never taller)
+            b.addStyle(SpanStyle(color = if (spaced) Color.Transparent else linkColor, fontWeight = FontWeight.Bold, fontSize = 1.5.em, letterSpacing = if (spaced) 0.25.em else TextUnit.Unspecified), it.start, it.end)
             b.addStringAnnotation(BOX, it.item, it.start, it.end)
         }
         pics.forEach {
@@ -258,8 +260,6 @@ object Marks {
         // in the editor: room between a box and its words, and the gap lines before the checklist lines
         if (spaced) {
             boxes.forEach {
-                // the box is drawn larger than its character: the character is made wider (never taller) to hold its place
-                b.addStyle(SpanStyle(letterSpacing = 0.25.em), it.start, it.end)
                 if (it.end < shownText.length && isSpace(shownText[it.end])) b.addStyle(SpanStyle(fontSize = 2.em), it.end, it.end + 1)
             }
             // a ticked item reads as done: its words faded and struck through, up to the end of its line
