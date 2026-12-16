@@ -496,25 +496,24 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                     com.opensolr.notes.ui.Haptics.tick(view, true)
                 }
             }
-            // every checklist line on screen: where its box's tag is in the text, and its top and bottom in the laid out note
-            val boxRows = remember(layout) {
-                val l = layout
-                if (l == null) emptyList() else l.layoutInput.text.getStringAnnotations(Marks.BOX, 0, l.layoutInput.text.length).map { a ->
-                    val line = l.getLineForOffset(a.start.coerceIn(0, l.layoutInput.text.length))
-                    Triple(a.item.toInt(), l.getLineTop(line), l.getLineBottom(line))
-                }
-            }
-            // every checklist box laid out, drawn over its character as big as the item's words leave room for: where its tag
-            // is in the text, ticked or not, the box and the larger area a finger hits it in (in the laid out note)
-            data class BoxMark(val tag: Int, val on: Boolean, val box: Rect, val hit: Rect)
+            val hasBoxes = remember(reads) { reads.first.hasStringAnnotations(Marks.BOX, 0, reads.first.length) }
+            // a checklist box laid out, drawn over its character as big as the item's words leave room for: which one of the
+            // note it is, where its tag is in the text, ticked or not, the box and the larger area a finger hits it in, and the
+            // top and bottom of its line (in the laid out note)
+            data class BoxMark(val nth: Int, val tag: Int, val on: Boolean, val box: Rect, val hit: Rect, val top: Float, val bottom: Float)
             val boxDens = androidx.compose.ui.platform.LocalDensity.current
-            val boxMarks = remember(layout, boxDens) {
+            // how many whole views the note is scrolled down
+            val viewsDown = remember { derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) { if (viewportH > 0) scroll.value / viewportH else 0 } }
+            // only the boxes in view and up to a view above and below it are measured, again at every whole view scrolled
+            val boxMarks = remember(boxDens, mono.fontSize) { derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
                 val l = layout
-                if (l == null) emptyList() else {
+                if (l == null || viewportH <= 0) emptyList() else {
                     val t = l.layoutInput.text
                     val textPx = with(boxDens) { mono.fontSize.toPx() }
                     val reach = with(boxDens) { 14.dp.toPx() }
-                    t.getStringAnnotations(Marks.BOX, 0, t.length).filter { it.start < t.length }.map { a ->
+                    val from = l.getLineStart(l.getLineForVerticalPosition((viewsDown.value - 1f) * viewportH))
+                    val to = l.getLineEnd(l.getLineForVerticalPosition((viewsDown.value + 3f) * viewportH))
+                    t.getStringAnnotations(Marks.BOX, 0, t.length).withIndex().filter { it.value.start in from until to }.map { (nth, a) ->
                         val line = l.getLineForOffset(a.start)
                         val left = l.getBoundingBox(a.start).left
                         val wordsAt = if (a.end < t.length && Marks.isSpace(t[a.end])) a.end + 1 else a.end
@@ -523,13 +522,13 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                         // centred on the middle of the item's letters, a little over its baseline
                         val cy = l.getLineBaseline(line) - textPx * 0.36f
                         val box = Rect(left, cy - side / 2f, left + side, cy + side / 2f)
-                        BoxMark(a.item.toInt(), t[a.start] == Marks.BOX_ON, box, Rect(box.left - reach, box.top - reach, maxOf(box.right, minOf(box.right + reach, words)), box.bottom + reach))
+                        BoxMark(nth, a.item.toInt(), t[a.start] == Marks.BOX_ON, box, Rect(box.left - reach, box.top - reach, maxOf(box.right, minOf(box.right + reach, words)), box.bottom + reach), l.getLineTop(line), l.getLineBottom(line))
                     }
                 }
-            }
+            } }
             val boxMarksNow = androidx.compose.runtime.rememberUpdatedState(boxMarks)
             // the box under a finger (in the laid out note): the nearest one whose area it is in
-            fun boxUnder(at: Offset): BoxMark? = boxMarksNow.value.filter { it.hit.contains(at) }.minByOrNull { (it.box.center - at).getDistanceSquared() }
+            fun boxUnder(at: Offset): BoxMark? = boxMarksNow.value.value.filter { it.hit.contains(at) }.minByOrNull { (it.box.center - at).getDistanceSquared() }
             // the box tapped last pops as it fills in (or empties) and its tick draws itself
             var boxAnim by remember { mutableStateOf(-1) }
             val boxTick = remember { androidx.compose.animation.core.Animatable(1f) }
@@ -778,7 +777,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                         // word wrap off: lines run on and the field scrolls sideways
                         .then(if (wrap) Modifier else Modifier.horizontalScroll(hScroll))
                         // the grips of the checklist lines stand at the right edge: the text stops before them
-                        .padding(end = if (boxRows.isEmpty()) 0.dp else 34.dp)
+                        .padding(end = if (hasBoxes) 34.dp else 0.dp)
                         .focusRequester(focus)
                         // a checklist box held, then dragged: its line moves up or down, to the gap the finger is nearest to
                         .pointerInput(Unit) {
@@ -885,11 +884,11 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                 )
                 }
                 // the checklist boxes: a tinted box framed in the accent; ticked, filled with a white tick
-                if (boxMarks.isNotEmpty()) androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                if (hasBoxes) androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
                     val dx = if (wrap) 0f else hScroll.value.toFloat()
                     val dy = scroll.value.toFloat()
                     val t = boxTick.value
-                    for (bm in boxMarks) {
+                    for (bm in boxMarks.value) {
                         val r = bm.box.translate(-dx, -dy)
                         if (r.bottom < -r.height || r.top > size.height + r.height) continue
                         val side = r.width
@@ -934,16 +933,16 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                     }
                 }
                 // a grip at the far right of every checklist line: a finger on it carries the line up or down at once
-                if (boxRows.isNotEmpty()) Box(
+                if (hasBoxes) Own { Box(
                     Modifier.align(Alignment.TopEnd).width(40.dp).fillMaxSize().pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             val l = layout ?: return@awaitEachGesture
                             val y = down.position.y + scroll.value
-                            val row = boxRows.firstOrNull { y >= it.second && y < it.third } ?: return@awaitEachGesture
+                            val row = boxMarksNow.value.value.firstOrNull { y >= it.top && y < it.bottom } ?: return@awaitEachGesture
                             down.consume()
                             val text = body.text
-                            val from = beginDrag(row.first, l, down.position.y)
+                            val from = beginDrag(row.tag, l, down.position.y)
                             var done = false
                             try {
                                 while (true) {
@@ -963,22 +962,23 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                     }
                 ) {
                     val grip = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toPx() }
-                    val levels = boxMarks.associate { it.tag to it.box.center.y }
-                    // level with the line's box
-                    val at = remember(boxRows, boxMarks) { boxRows.map { (tag, top, bottom) -> (levels[tag] ?: ((top + bottom) / 2f)) - grip / 2f } }
-                    // only a grip coming into view or leaving it is worked out again as the note scrolls; the rest just move
-                    val inView by remember(at, viewportH) { derivedStateOf { at.filter { it - scroll.value > -grip && it - scroll.value < viewportH } } }
-                    inView.forEach { y ->
-                        androidx.compose.runtime.key(y) {
+                    // level with the line's box; only a grip coming into view or leaving it is worked out again as the note scrolls; the rest just move
+                    fun level(b: BoxMark) = b.box.center.y - grip / 2f
+                    val inView by remember(boxMarks, grip) {
+                        derivedStateOf { boxMarks.value.filter { val y = level(it); y - scroll.value > -grip && y - scroll.value < viewportH } }
+                    }
+                    inView.forEach { b ->
+                        androidx.compose.runtime.key(b.nth) {
+                            val y = level(b)
                             androidx.compose.material3.Icon(
                                 painterResource(R.drawable.ic_drag), contentDescription = stringResource(R.string.move_line), tint = p.muted,
                                 modifier = Modifier.align(Alignment.TopEnd).offset { androidx.compose.ui.unit.IntOffset(0, (y - scroll.value).toInt()) }.size(22.dp),
                             )
                         }
                     }
-                }
+                } }
                 // the note's pictures, each where its place in the line is (the line as tall as its tallest picture); a tap goes through to the text
-                picLayout?.let { pl ->
+                picLayout?.let { pl -> Own {
                     fun sizeOf(r: PicRow): Pair<Float, Float> {
                         val parts = r.item.split('|')
                         val pw = parts.getOrNull(1)?.toIntOrNull() ?: 0; val ph = parts.getOrNull(2)?.toIntOrNull() ?: 0; val psz = parts.getOrNull(3)?.toIntOrNull() ?: 0
@@ -1015,16 +1015,16 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                             }
                         }
                     }
-                }
-                cursorRect?.let { r ->
+                } }
+                cursorRect?.let { r -> Own {
                     val lineH = with(dens) { (mono.fontSize.toPx() * 1.6f) }
                     val inView by remember(r, viewportH, lineH) { derivedStateOf { val y = r.bottom - lineH - scroll.value; y + lineH > 0 && y < viewportH } }
                     if (inView) Box(
                         Modifier.offset { androidx.compose.ui.unit.IntOffset((r.left - (if (wrap) 0 else hScroll.value)).toInt(), (r.bottom - lineH - scroll.value).toInt()) }
                             .requiredSize(2.dp, with(dens) { lineH.toDp() }).background(p.accent)
                     )
-                }
-                if (dragLine >= 0 && dragLine + 1 < dragTops.size) {
+                } }
+                Own { if (dragLine >= 0 && dragLine + 1 < dragTops.size) {
                     val top = dragTops[dragLine] - scroll.value
                     val tall = dragTops[dragLine + 1] - dragTops[dragLine]
                     if (top + tall > 0 && top < viewportH) Box(
@@ -1035,9 +1035,9 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                         val y = dragTops[dropAt] - scroll.value
                         if (y >= 0 && y <= viewportH) Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(0, y.toInt() - 2) }.fillMaxWidth().height(3.dp).background(p.accent))
                     }
-                }
+                } }
                 // the menu follows the line as the note scrolls (the keyboard coming up scrolls it), and hides while that line is out of view
-                tapLink?.let { (url, at) ->
+                tapLink?.let { (url, at) -> Own {
                     val inView by remember(at, viewportH) { derivedStateOf { at.y - scroll.value in 0..viewportH } }
                     if (inView) Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(at.x - (if (wrap) 0 else hScroll.value), at.y - scroll.value) }.size(0.dp)) {
                         DropdownMenu(
@@ -1054,7 +1054,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
                             )
                         }
                     }
-                }
+                } }
             }
             Hairline()
             if (existing != null) {
@@ -1192,6 +1192,10 @@ private class PlainClipboard(
     }
     companion object { const val LABEL = "opensolr-notes" }
 }
+
+/** A part of the screen of its own: what it reads while the note scrolls draws only it again, never the text field beside it. */
+@Composable
+private fun Own(content: @Composable () -> Unit) = content()
 
 /** Counts taps that land close together in space and time: 1, 2, 3… */
 private class MultiTap {
