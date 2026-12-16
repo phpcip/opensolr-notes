@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import com.opensolr.notes.ui.screens.EditorScreen
 import com.opensolr.notes.ui.screens.NotesScreen
@@ -20,10 +21,12 @@ import com.opensolr.notes.ui.theme.LocalPalette
 @Composable
 fun AppRoot(vm: AppViewModel) {
     val p = LocalPalette.current
+    // the list keeps its place while a note or the settings are on screen
+    val kept = rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize().background(p.paper).screenRoom()) {
         when (val s = vm.screen) {
             is Screen.Setup -> SetupScreen(vm)
-            is Screen.Notes -> NotesScreen(vm)
+            is Screen.Notes -> kept.SaveableStateProvider("notes") { NotesScreen(vm) }
             is Screen.Editor -> {
                 BackHandler { vm.back() }
                 EditorScreen(vm, s.id)

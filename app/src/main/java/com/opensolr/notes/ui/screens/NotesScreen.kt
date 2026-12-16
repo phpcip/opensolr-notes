@@ -148,6 +148,8 @@ fun NotesScreen(vm: AppViewModel) {
         if (showFilters) FilterRow(vm)
         vm.problem?.let { Notice(it); Hairline() }
         val found = if (vm.hits != null) vm.found() else null
+        // kept here, so the list is where it was when the results over it close
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         // Pull down: the index is synced (changes from the web editor or another phone come in) and the list reloads.
         com.opensolr.notes.ui.RefreshBox(refreshing = vm.pulled, onRefresh = { vm.syncNow(byHand = true); if (vm.query.isNotBlank()) vm.search(vm.query) }, modifier = Modifier.fillMaxWidth().weight(1f)) {
             if (found != null) {
@@ -180,7 +182,11 @@ fun NotesScreen(vm: AppViewModel) {
                 // Swipe left deletes a note after a confirmation; the grip at the right drags it to another place.
                 // The order lives on this phone only.
                 var confirmDelete by remember { mutableStateOf<String?>(null) }
-                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                // a new note is shown: the list goes to its top, at once and again when the note is in it
+                vm.fresh?.let { id ->
+                    val here = vm.notes.any { it.id == id }
+                    androidx.compose.runtime.DisposableEffect(id, here) { listState.requestScrollToItem(0); if (here) vm.freshShown(); onDispose { } }
+                }
                 val scope = rememberCoroutineScope()
                 var dragging by remember { mutableStateOf<String?>(null) }
                 var dragOffset by remember { mutableStateOf(0f) }

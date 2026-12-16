@@ -71,6 +71,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var signedIn by mutableStateOf(prefs.signedIn); private set
     var screen by mutableStateOf<Screen>(if (prefs.signedIn) Screen.Notes else Screen.Setup); private set
     var notes by mutableStateOf<List<Note>>(emptyList()); private set
+    /** The note just written for the first time, until the list has shown it at its top. */
+    var fresh by mutableStateOf<String?>(null); private set
     var filters by mutableStateOf(Filters()); private set
     var query by mutableStateOf(""); private set
     var hits by mutableStateOf<List<Hit>?>(null); private set
@@ -109,6 +111,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun back() {
         screen = if (signedIn) Screen.Notes else Screen.Setup
     }
+
+    fun freshShown() { fresh = null }
 
     /** The list again, as many rows as were on screen (at least a page), so the position holds. */
     fun reload() {
@@ -250,7 +254,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun save(id: String?, title: String, text: String, category: String) {
         busy = true
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { db.save(id, title, text, category) }
+            val n = withContext(Dispatchers.IO) { db.save(id, title, text, category) }
+            if (id == null) fresh = n.id
             reload()
             back()
             busy = false
@@ -261,6 +266,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The note written where it is, the editor staying open (the app going to the background); its id. */
     fun saveInPlace(id: String?, title: String, text: String, category: String): String {
         val n = db.save(id, title, text, category)
+        if (id == null) fresh = n.id
         reload()
         pushNow()
         return n.id
