@@ -76,6 +76,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var filters by mutableStateOf(Filters()); private set
     var query by mutableStateOf(""); private set
     var hits by mutableStateOf<List<Hit>?>(null); private set
+    /** The notes of [hits], in the order the index ranked them, with their snippets; set with it, and read again with the list. */
+    var found by mutableStateOf<List<Pair<NoteLine, String>>>(emptyList()); private set
     /** No page left to load: the list, or the results, are complete. */
     var notesEnd by mutableStateOf(false); private set
     var hitsEnd by mutableStateOf(false); private set
@@ -121,7 +123,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val want = maxOf(NotesDb.PAGE, have.size)
         viewModelScope.launch(Dispatchers.IO + Guard) {
             val list = db.lines(f.from, f.to, limit = want, have = have)
-            withContext(Dispatchers.Main) { notes = list; notesEnd = list.size < want }
+            withContext(Dispatchers.Main) {
+                notes = list; notesEnd = list.size < want
+                // a note deleted or changed leaves the results, or changes in them, too
+                hits?.let { h -> rowsOf(h).let { if (hits === h) found = it } }
+            }
         }
     }
 
@@ -149,7 +155,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val connection = withContext(Dispatchers.IO) { index.ensure() }
                 val page = withContext(Dispatchers.IO) { searcher.search(connection, query, filters, start = h.size) }
-                hits = h + page
+                val all = h + page
+                val rows = rowsOf(all)
+                hits = all; found = rows
                 hitsEnd = page.size < NotesSearch.PAGE
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -186,7 +194,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val connection = withContext(Dispatchers.IO) { index.ensure() }
                 val page = withContext(Dispatchers.IO) { searcher.search(connection, typed, filters) }
-                hits = page
+                val rows = rowsOf(page)
+                hits = page; found = rows
                 hitsEnd = page.size < NotesSearch.PAGE
             } catch (e: SignInRequiredException) {
                 onSessionEnded()
@@ -244,11 +253,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         aiRunning = false
     }
 
-    /** The notes a search found, in the order the index ranked them, with their snippets. */
-    fun found(): List<Pair<NoteLine, String>> {
-        val h = hits ?: return emptyList()
-        val byId = db.linesOf(h.map { it.id }, notes).associateBy { it.id }
-        return h.mapNotNull { hit -> byId[hit.id]?.let { it to hit.snippet } }
+    /** The rows of [h], of the notes still on the phone. */
+    private suspend fun rowsOf(h: List<Hit>): List<Pair<NoteLine, String>> {
+        val have = notes + found.map { it.first }
+        return withContext(Dispatchers.IO) {
+            val byId = db.linesOf(h.map { it.id }, have).associateBy { it.id }
+            h.mapNotNull { hit -> byId[hit.id]?.let { it to hit.snippet } }
+        }
     }
 
     /** Writes the note, then goes back to the list; the spinner covers the write. */

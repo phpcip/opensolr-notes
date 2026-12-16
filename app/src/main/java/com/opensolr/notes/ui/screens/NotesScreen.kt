@@ -146,7 +146,7 @@ fun NotesScreen(vm: AppViewModel) {
         Hairline()
         if (showFilters) FilterRow(vm)
         vm.problem?.let { Notice(it); Hairline() }
-        val found = if (vm.hits != null) vm.found() else null
+        val found = if (vm.hits != null) vm.found else null
         // kept here, so the list is where it was when the results over it close
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         // Pull down: the index is synced (changes from the web editor or another phone come in) and the list reloads.
