@@ -115,6 +115,9 @@ class NotesIndex(context: Context) {
         @Volatile
         private var verified: String? = null
 
+        /** A sync was answered for this index, with its connection: it is there and it is the account's, so a search need not ask again. */
+        fun answered(name: String) { verified = name }
+
         /** The index is read again from Opensolr at the next use: its Search Tuning may have changed. */
         fun refresh() { verified = null; configured = null; markStale = true }
         /** Set by [refresh]: the kept mark no longer counts until the index is checked again. */

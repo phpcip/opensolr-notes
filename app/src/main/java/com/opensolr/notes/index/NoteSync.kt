@@ -140,7 +140,7 @@ class NoteSync(private val context: Context) {
         }
         a.ids?.let { db.dropMissing(it) }
         db.dropStaleKnown()
-        a.connection?.let { prefs.connectionJson = it.toJson() }
+        a.connection?.let { prefs.connectionJson = it.toJson(); NotesIndex.answered(it.indexName) }
     }
 
     companion object {
