@@ -206,8 +206,12 @@ object Checklist {
         return InList(t, starts, items.subList(a, z), me - a)
     }
 
+    /** Sound tags have their marks closed line by line in one pass; broken ones get this many at most, and this many characters in all after the first. */
+    private const val MARK_PASSES = 100
+    private const val MARK_CHARS = 3_000_000
+
     /** The item put before the item [to] of its list ([to] = how many there are: at the end); the empty lines between items stay where they are. */
-    private fun moveTo(v: TextFieldValue, tagAt: Int, l: InList, to: Int): Moved? {
+    private fun moveTo(v: TextFieldValue, tagAt: Int, l: InList, to: Int, pass: Int = 0, gone: Int = 0): Moved? {
         if (to == l.from || to == l.from + 1) return null
         val n = l.starts.size
         fun end(i: Int) = if (i + 1 < n) l.starts[i + 1] - 1 else l.t.length
@@ -215,11 +219,16 @@ object Checklist {
         if (l.items.any { !Marks.whole(l.t.substring(l.starts[it.s], end(it.e - 1))) }) {
             val (w, where) = Marks.lineByLine(v)
             if (w.text != v.text) {
+                // with broken quotes the marks can read differently after every pass, the text longer each time, without end: the item then stays where it is
+                val through = if (pass == 0) 0 else gone + w.text.length
+                if (pass == MARK_PASSES || through > MARK_CHARS) return null
                 val tag = where[tagAt]
-                val moved = moveTo(w, tag, inList(w.text, tag) ?: return null, to) ?: return null
+                val moved = moveTo(w, tag, inList(w.text, tag) ?: return null, to, pass + 1, through) ?: return null
                 return Moved(moved.value) { o -> moved.map(where[o.coerceIn(0, where.size - 1)]) }
             }
         }
+        // and the list can read shorter once they are closed: there is no such place in it, the item stays too
+        if (to > l.items.size) return null
         val places = l.items.indices.toMutableList()
         places.removeAt(l.from)
         places.add(if (to > l.from) to - 1 else to, l.from)
