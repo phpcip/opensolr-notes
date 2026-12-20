@@ -1,0 +1,1 @@
+Bold, italic and underline stay lit in the toolbar while they are on where the cursor is.
