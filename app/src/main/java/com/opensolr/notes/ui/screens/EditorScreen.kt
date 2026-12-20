@@ -212,6 +212,17 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
         })
     }
 
+    /** Whether B / I / U is on where the cursor (the selection's start) is: inside a pair of that mark, an empty one too. */
+    fun markOn(tag: String): Boolean {
+        val t = body.text
+        val s = body.selection.min
+        val openAt = t.lastIndexOf("<$tag>", s - 1)
+        if (openAt < 0) return false
+        val c = t.indexOf("</$tag>", openAt)
+        return c < 0 || c >= s
+    }
+    val marksOn = remember(body.text, body.selection) { listOf("b", "i", "u").filter { markOn(it) }.toSet() }
+
     // The link around the selection, if there is one: where its tags are in the text and its address
     data class LinkAt(val openStart: Int, val openEnd: Int, val closeStart: Int, val closeEnd: Int, val url: String)
     fun linkAt(): LinkAt? {
@@ -433,7 +444,7 @@ fun EditorScreen(vm: AppViewModel, id: String?) {
         }
         // The B / I / U row stays put under the top bar while the note scrolls.
         FormatRow(
-            onTag = { mark(it) }, onChecklist = { remember(body, coalesce = false); body = com.opensolr.notes.ui.Checklist.toggleLines(body) }, onLink = {
+            on = marksOn, onTag = { mark(it) }, onChecklist = { remember(body, coalesce = false); body = com.opensolr.notes.ui.Checklist.toggleLines(body) }, onLink = {
                 // tags crossing the link (<b><a>x</b></a>) are put in order first, so changing its text keeps every other mark closed
                 body = Marks.balance(body)
                 linkDialog = linkAt()
@@ -1236,7 +1247,7 @@ private class CameUp(var ime: Int, var cursor: TextRange, var room: Boolean = fa
 
 /** B, I, U, the link, the picture, the checklist and the word-wrap switch, then undo, redo, cut, copy, paste and delete: one row where all fit, else two full ones. */
 @Composable
-private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: () -> Unit, onPicture: () -> Unit, picked: Boolean, onCut: () -> Unit, onCopy: () -> Unit, onPaste: () -> Unit, onDelete: () -> Unit, wrap: Boolean, onWrap: () -> Unit, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) {
+private fun FormatRow(on: Set<String>, onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: () -> Unit, onPicture: () -> Unit, picked: Boolean, onCut: () -> Unit, onCopy: () -> Unit, onPaste: () -> Unit, onDelete: () -> Unit, wrap: Boolean, onWrap: () -> Unit, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) {
     val p = LocalPalette.current
     val view = androidx.compose.ui.platform.LocalView.current
     @Composable fun IconBox(icon: Int, enabled: Boolean, on: Boolean = false, onClick: () -> Unit) {
@@ -1251,12 +1262,14 @@ private fun FormatRow(onTag: (String) -> Unit, onChecklist: () -> Unit, onLink: 
     @Composable fun Marking() {
         listOf("b", "i", "u").forEach { tag ->
             val press = com.opensolr.notes.ui.rememberPress()
+            // highlighted while it is on where the cursor is, plain while it is off
+            val lit = tag in on
             Box(
-                Modifier.padding(2.dp).size(40.dp, 36.dp).tile(press) { com.opensolr.notes.ui.Haptics.tap(view); onTag(tag) },
+                Modifier.padding(2.dp).size(40.dp, 36.dp).tile(press, rim = if (lit) p.accent else null) { com.opensolr.notes.ui.Haptics.tap(view); onTag(tag) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    tag.uppercase(), color = press.tint(p.ink),
+                    tag.uppercase(), color = press.tint(if (lit) p.accent else p.ink),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = if (tag == "b") FontWeight.Bold else FontWeight.Medium,
                         fontStyle = if (tag == "i") FontStyle.Italic else FontStyle.Normal,
