@@ -1,0 +1,1 @@
+Rows of buttons are now liquid glass, and the fine line between two buttons shows on the dark theme too.
